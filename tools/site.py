@@ -7,6 +7,7 @@ from datetime import date, datetime
 from html import escape
 from pathlib import Path
 from string import Template
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
@@ -89,8 +90,22 @@ def template(name):
     return Template((ROOT / "templates" / name).read_text(encoding="utf-8"))
 
 
+def tree_icons():
+    # Removing this optional template disables the mark and favicon together.
+    path = ROOT / "templates/tree.svg"
+    if not path.is_file():
+        return "", ""
+    svg = path.read_text(encoding="utf-8").strip()
+    uri = "data:image/svg+xml," + quote(svg)
+    favicon = f'<link rel="icon" type="image/svg+xml" href="{uri}">'
+    mark = f'<img src="{uri}" width="20" height="20" alt="">'
+    return favicon, mark
+
+
 def render():
     edition, references = read_source()
+    page = template("page.html")
+    favicon, mark = tree_icons()
     article = template("article.html")
     files = sorted((ROOT / "content").glob("*.json"), key=lambda f: int(f.stem))
     if not files:
@@ -104,7 +119,8 @@ def render():
         title = escape(data["title"], quote=False)
         section = escape(data["section"])
         groups.setdefault(section, []).append(
-            f'          <li><a href="articles/{number}.html">Статья {number}. {title.rstrip(":")}</a></li>')
+            f'          <li><a href="articles/{number}.html">'
+            f'<strong>Статья {number}</strong> <span>{title.rstrip(":")}</span></a></li>')
         neighbors = []
         for j, rel in [(i - 1, "prev"), (i + 1, "next")]:
             if 0 <= j < len(files):
@@ -123,17 +139,22 @@ def render():
             rows.append("            </tr>")
         paragraphs = [f"          <p>{escape(p, quote=False)}</p>" for p in data["paragraphs"]]
         note = escape(data["paragraph_note"])
-        output[SITE / f"articles/{number}.html"] = article.substitute(
+        content = article.substitute(
             number=number, title=title, section=section, pages=pages, edition=edition,
             checked=date.fromisoformat(data["checked"]).strftime("%d.%m.%Y"),
             neighbors="".join(neighbors), points="\n".join(points), rows="\n".join(rows),
             paragraphs="\n".join(paragraphs),
             note=f"          <small>Все абзацы пояснений {note}</small>" if note else "")
+        output[SITE / f"articles/{number}.html"] = page.substitute(
+            title=f"Статья {number} — Расписание болезней", prefix="../",
+            favicon=favicon, mark=mark, content=content.rstrip())
 
     contents = []
     for section, links in groups.items():
         contents.extend([f"        <h3>{section}</h3>", "        <ul>", *links, "        </ul>"])
-    output[SITE / "index.html"] = template("index.html").substitute(contents="\n".join(contents))
+    index = template("index.html").substitute(edition=edition, contents="\n".join(contents))
+    output[SITE / "index.html"] = page.substitute(
+        title="Расписание болезней", prefix="", favicon=favicon, mark=mark, content=index.rstrip())
     return output
 
 
