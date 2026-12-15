@@ -67,12 +67,16 @@ def verify(number, data, edition, reference):
         raise ValueError(f"Статья {number}. Нет строк таблицы")
     parts = [str(number), data["title"]]
     for i, row in enumerate(data["rows"]):
+        prefix = chr(ord("а") + i) + ") "
+        if len(row) == 1 and row[0] and row[0].startswith(prefix + "утратил силу. - "):
+            parts.append(row[0])
+            continue
         if len(row) != 4 or not all(cell.strip() for cell in row[1:]):
             raise ValueError(f"Статья {number}. Нужны пункт и три заполненные графы")
         # A single unlettered row gives the categories for the whole article.
         if row[0] is None and len(data["rows"]) == 1:
             parts.extend(row[1:])
-        elif row[0] and row[0].startswith(chr(ord("а") + i) + ") "):
+        elif row[0] and row[0].startswith(prefix):
             parts.extend(row)
         else:
             raise ValueError(f"Статья {number}. Проверьте порядок пунктов")
@@ -144,7 +148,10 @@ def render():
                 points.append(f'        <p id="point-{index}"><strong>{letter}</strong> '
                               f'{escape(description, quote=False)}</p>')
                 rows.append(f'              <th scope="row" aria-describedby="point-{index}">{letter}</th>')
-            rows.extend(f"              <td>{escape(cell)}</td>" for cell in cells)
+            if cells:
+                rows.extend(f"              <td>{escape(cell)}</td>" for cell in cells)
+            else:
+                rows.append('              <td colspan="3">Утратил силу</td>')
             rows.append("            </tr>")
         paragraphs = [f"          <p>{escape(p, quote=False)}</p>" for p in data["paragraphs"]]
         note = escape(data["paragraph_note"])
