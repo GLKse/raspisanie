@@ -113,8 +113,9 @@ def check_pages(page, base, files):
         expected_links = [f"{number}.html" for number, d in published if d["section"] == data["section"]]
         assert current_section.locator("a").evaluate_all("els => els.map(a => a.getAttribute('href'))") == expected_links
         # Expand another group and use one of its real links, even without JS.
-        other = nav.locator("details:not([open])").first
-        if other.count():
+        other_index = next((j for j, section in enumerate(expected_sections) if section != data["section"]), None)
+        if other_index is not None:
+            other = nav.locator("details").nth(other_index)
             other.locator("summary").click()
             assert other.locator("a").first.is_visible()
             if i == 0:
