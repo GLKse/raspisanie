@@ -1,20 +1,26 @@
-<!doctype html>
-<html lang="ru">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Расписание болезней</title>
-    <link rel="stylesheet" href="styles.css">
-  </head>
-  <body>
-    <main>
-      <h1>Расписание болезней</h1>
-      <p>Справочник по статьям Расписания болезней и категориям годности.</p>
+      <header class="intro">
+        <div>
+          <h1>Расписание болезней</h1>
+          <p>Постановление Правительства РФ №&nbsp;565 <span>Редакция от $edition</span></p>
+        </div>
+        <svg class="book" viewBox="0 0 200 132" fill="none" aria-hidden="true">
+          <ellipse cx="100" cy="111" rx="94" ry="11" fill="var(--tint)"/>
+          <g stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+            <path d="M9 29Q57 13 100 40Q143 13 191 29V109Q143 95 106 115H94Q57 95 9 109Z" fill="currentColor"/>
+            <path d="M14 25Q58 12 100 37Q142 12 186 25V104Q141 92 100 112Q59 92 14 104Z" fill="white"/>
+            <path d="M20 20Q64 8 100 35Q136 8 180 20V98Q139 86 100 110Q61 86 20 98Z" fill="var(--tint)"/>
+            <path d="M27 14Q66 4 100 32Q134 4 173 14V92Q136 82 100 108Q64 82 27 92Z" fill="white"/>
+            <path d="M100 32V108"/>
+            <g opacity=".45" stroke-width="1.5">
+              <path d="M39 32Q65 30 87 44M39 43Q65 41 87 55M39 54Q65 52 87 66M39 65Q56 64 70 70"/>
+              <path d="M113 44Q135 30 161 32M113 55Q135 41 161 43M113 66Q135 52 161 54M113 77Q127 68 141 67"/>
+            </g>
+            <path d="M142 13Q149 11 156 12V47L149 42L142 49Z" fill="currentColor"/>
+          </g>
+        </svg>
+      </header>
 
-      <nav aria-labelledby="contents">
+      <nav class="contents" aria-labelledby="contents">
         <h2 id="contents">Оглавление</h2>
 $contents
       </nav>
-    </main>
-  </body>
-</html>
