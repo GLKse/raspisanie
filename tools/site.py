@@ -58,7 +58,8 @@ def read_source():
 def verify(number, data, edition, reference):
     section, pages, text = reference
     text = normalized(text)
-    if data["edition"] != edition or not data["section"] or not section.startswith(data["section"]):
+    full_section = " ".join([data["section"], *data.get("section_notes", [])])
+    if data["edition"] != edition or not data["section"] or section != full_section:
         raise ValueError(f"Статья {number}. Проверьте редакцию и раздел")
     checked = date.fromisoformat(data["checked"])
     if not datetime.strptime(edition, "%d.%m.%Y").date() <= checked <= date.today():
@@ -92,6 +93,13 @@ def verify(number, data, edition, reference):
                    min(len(text), len(actual)))
         raise ValueError(f"Статья {number}, с. {pages}. Расхождение в позиции {pos}.\n"
                          f"PDF: {text[pos:pos+70]}\nJSON: {actual[pos:pos+70]}")
+    # The BMI fraction is a graphic on PDF p. 63, absent from pdftotext.
+    formula = data.get("pdf_formula")
+    if number == 13 and not formula:
+        raise ValueError("Статья 13. Отсутствует формула ИМТ")
+    if formula and (data["paragraphs"].count(formula["after"]) != 1
+                    or not int(pages.split("–")[0]) <= formula["page"] <= int(pages.split("–")[-1])):
+        raise ValueError(f"Статья {number}. Проверьте положение формулы и страницу PDF")
     return pages
 
 
@@ -153,7 +161,16 @@ def render():
             else:
                 rows.append('              <td colspan="3">Утратил силу</td>')
             rows.append("            </tr>")
+        section_notes = ""
+        if data.get("section_notes"):
+            intro = [f"          <p>{escape(p, quote=False)}</p>" for p in data["section_notes"]]
+            section_notes = "\n" + template("section-notes.html").substitute(
+                paragraphs="\n".join(intro)).rstrip()
         paragraphs = [f"          <p>{escape(p, quote=False)}</p>" for p in data["paragraphs"]]
+        if formula := data.get("pdf_formula"):
+            index = data["paragraphs"].index(formula["after"])
+            fields = {key: escape(str(value)) for key, value in formula.items()}
+            paragraphs.insert(index + 1, template("formula.html").substitute(fields).rstrip())
         note = escape(data["paragraph_note"])
         notes = ""
         if paragraphs:
@@ -168,7 +185,7 @@ def render():
             row_heading="Пункт" if points else "Статья",
             table_note=f'\n        <small>{table_note}</small>' if table_note else "",
             notes_link='\n        <a href="#notes">К пояснениям</a>' if notes else "",
-            notes=notes)
+            notes=notes, section_notes=section_notes)
         output[SITE / f"articles/{number}.html"] = page.substitute(
             title=f"Статья {number} — Расписание болезней", prefix="../",
             favicon=favicon, mark=mark, content=content.rstrip())
