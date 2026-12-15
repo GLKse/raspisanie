@@ -22,6 +22,17 @@ def check_pages(page, base, files):
         assert page.locator("h1").inner_text() == f"Статья {path.stem}"
         assert page.locator("article > p").nth(1).inner_text() == data["title"]
         assert data["edition"] in page.locator(".source").inner_text()
+        intro = page.locator(".section-notes")
+        assert intro.locator("p").all_text_contents() == data.get("section_notes", [])
+        if data.get("section_notes"):
+            intro.locator("summary").click()
+            assert intro.locator("p").first.is_visible()
+        if path.stem == "13":
+            formula = page.locator(".formula")
+            assert formula.locator(".fraction span").all_text_contents() == [
+                "масса тела (кг)", "квадрат величины роста (м)"]
+            assert formula.locator("span").first.text_content() == "ИМТ ="
+            assert page.locator("p:has-text('определяется по формуле:') + .formula").count() == 1
         labels = [row[0] for row in data["rows"] if row[0] is not None]
         assert page.locator("thead th").all_text_contents() == [
             "Пункт" if labels else "Статья", "Графа I", "Графа II", "Графа III"

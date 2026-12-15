@@ -249,6 +249,39 @@ article section small {
   padding-top: 1rem;
 }
 
+.section-notes {
+  background: var(--tint);
+  padding: 0.75rem 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.section-notes summary {
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.formula {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+  text-align: center;
+}
+
+.formula > span:first-child {
+  white-space: nowrap;
+}
+
+.fraction {
+  display: grid;
+}
+
+.fraction span:first-child {
+  border-bottom: 1px solid;
+}
+
 /* Подвал */
 footer {
   display: flex;
