@@ -119,6 +119,54 @@ def tree_icons():
     return favicon, mark
 
 
+def render_paragraphs(data):
+    """Keep each source paragraph intact, including notes between list items."""
+    output = []
+    items = []
+    list_intro = False
+    formula = data.get("pdf_formula")
+
+    def flush_list():
+        if items:
+            output.append("          <ul>")
+            output.extend(f"            <li>{item}</li>" for item in items)
+            output.append("          </ul>")
+            items.clear()
+
+    for paragraph in data["paragraphs"]:
+        text = escape(paragraph, quote=False)
+        if paragraph.startswith(("(в ред.", "(абзац ", "(статья ")):
+            revision = f'<p class="revision">{text}</p>'
+            if items:
+                items[-1] += revision
+            else:
+                output.append("          " + revision)
+            continue
+
+        revoked = re.match(r"Абзацы? .*утратили? силу", paragraph, re.I)
+        if list_intro and paragraph[:1].islower() and not revoked:
+            items.append(f"<p>{text}</p>")
+            continue
+
+        flush_list()
+        if revoked:
+            output.append(f'          <p class="revoked">{text}</p>')
+            continue
+
+        list_intro = paragraph.endswith(":")
+        if list_intro and paragraph.startswith(("К пункту ", "Статья предусматривает")):
+            output.append(f"          <h3>{text}</h3>")
+        else:
+            # When the reference is part of a sentence, keep it in the paragraph.
+            text = re.sub(r'^К пункту "[а-я]"', r'<strong>\g<0></strong>', text)
+            output.append(f"          <p>{text}</p>")
+        if formula and paragraph == formula["after"]:
+            fields = {key: escape(str(value)) for key, value in formula.items()}
+            output.append(template("formula.html").substitute(fields).rstrip())
+    flush_list()
+    return "\n".join(output)
+
+
 def render():
     edition, references = read_source()
     page = template("page.html")
@@ -130,10 +178,12 @@ def render():
         raise ValueError("Нет статей для сборки")
     output = {}
     groups = {}
+    checked = []
     for i, path in enumerate(files):
         number = int(path.stem)
         data = json.loads(path.read_text(encoding="utf-8"))
-        pages = verify(number, data, edition, references[number])
+        verify(number, data, edition, references[number])
+        checked.append(date.fromisoformat(data["checked"]))
         title = escape(data["title"], quote=False)
         section = escape(data["section"])
         groups.setdefault(section, []).append(
@@ -166,21 +216,15 @@ def render():
             intro = [f"          <p>{escape(p, quote=False)}</p>" for p in data["section_notes"]]
             section_notes = "\n" + template("section-notes.html").substitute(
                 paragraphs="\n".join(intro)).rstrip()
-        paragraphs = [f"          <p>{escape(p, quote=False)}</p>" for p in data["paragraphs"]]
-        if formula := data.get("pdf_formula"):
-            index = data["paragraphs"].index(formula["after"])
-            fields = {key: escape(str(value)) for key, value in formula.items()}
-            paragraphs.insert(index + 1, template("formula.html").substitute(fields).rstrip())
-        note = escape(data["paragraph_note"])
         notes = ""
-        if paragraphs:
+        if data["paragraphs"]:
+            note = escape(data["paragraph_note"])
             notes = "\n" + notes_template.substitute(
-                paragraphs="\n".join(paragraphs),
-                note=f"          <small>Все абзацы пояснений {note}</small>" if note else "")
+                paragraphs=render_paragraphs(data),
+                note=f"\n          <small>Все абзацы пояснений {note}</small>" if note else "")
         table_note = escape(data.get("table_note", ""))
         content = article.substitute(
-            number=number, title=title, section=section, pages=pages, edition=edition,
-            checked=date.fromisoformat(data["checked"]).strftime("%d.%m.%Y"),
+            number=number, title=title, section=section,
             neighbors="".join(neighbors), points="\n".join(points), rows="\n".join(rows),
             row_heading="Пункт" if points else "Статья",
             table_note=f'\n        <small>{table_note}</small>' if table_note else "",
@@ -193,7 +237,8 @@ def render():
     contents = []
     for section, links in groups.items():
         contents.extend([f"        <h3>{section}</h3>", "        <ul>", *links, "        </ul>"])
-    index = template("index.html").substitute(edition=edition, contents="\n".join(contents))
+    index = template("index.html").substitute(
+        edition=edition, checked=max(checked).strftime("%d.%m.%Y"), contents="\n".join(contents))
     output[SITE / "index.html"] = page.substitute(
         title="Расписание болезней", prefix="", favicon=favicon, mark=mark, content=index.rstrip())
     return output

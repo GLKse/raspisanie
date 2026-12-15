@@ -14,6 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def check_pages(page, base, files):
     page.goto(base)
+    source = page.locator(".source").inner_text()
+    assert "№ 565" in source and "sources/565.txt" in source
+    assert page.locator('a[href="#source"]').count() == 1
     for i, path in enumerate(files):
         data = json.loads(path.read_text(encoding="utf-8"))
         assert page.locator("html").evaluate("el => el.scrollWidth <= el.clientWidth")
@@ -21,7 +24,9 @@ def check_pages(page, base, files):
         assert page.locator("html").evaluate("el => el.scrollWidth <= el.clientWidth")
         assert page.locator("h1").inner_text() == f"Статья {path.stem}"
         assert page.locator("article > p").nth(1).inner_text() == data["title"]
-        assert data["edition"] in page.locator(".source").inner_text()
+        assert data["edition"] in source
+        assert page.locator(".source, script").count() == 0
+        assert page.locator(".section-name").inner_text() == data["section"]
         intro = page.locator(".section-notes")
         assert intro.locator("p").all_text_contents() == data.get("section_notes", [])
         if data.get("section_notes"):
@@ -48,7 +53,10 @@ def check_pages(page, base, files):
             else:
                 assert row.locator("td").all_text_contents() == ["Утратил силу"]
                 assert row.locator("td").get_attribute("colspan") == "3"
-        assert page.locator("article section p").all_text_contents() == data["paragraphs"]
+        assert page.locator(".notes h3, .notes p").all_text_contents() == data["paragraphs"]
+        if path.stem == "2":
+            assert page.locator(".notes h3").count() == 3
+            assert page.locator(".notes ul").first.locator("li").count() == 5
         assert page.locator("table + small").all_text_contents() == (
             [data["table_note"]] if "table_note" in data else [])
         note = data["paragraph_note"]
