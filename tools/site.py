@@ -67,14 +67,19 @@ def verify(number, data, edition, reference):
         raise ValueError(f"Статья {number}. Нет строк таблицы")
     parts = [str(number), data["title"]]
     for i, row in enumerate(data["rows"]):
-        if len(row) != 4 or not all(cell.strip() for cell in row):
+        if len(row) != 4 or not all(cell.strip() for cell in row[1:]):
             raise ValueError(f"Статья {number}. Нужны пункт и три заполненные графы")
-        if not row[0].startswith(chr(ord("а") + i) + ") "):
+        # A single unlettered row gives the categories for the whole article.
+        if row[0] is None and len(data["rows"]) == 1:
+            parts.extend(row[1:])
+        elif row[0] and row[0].startswith(chr(ord("а") + i) + ") "):
+            parts.extend(row)
+        else:
             raise ValueError(f"Статья {number}. Проверьте порядок пунктов")
         for cell in row[1:]:
             if not re.fullmatch(r"-|[АБВГД](?:-[1-4])?(?:\s*\([АБВГД]\s*-\s*ИНД\))?", cell):
                 raise ValueError(f"Статья {number}. Проверьте обозначение {cell!r}")
-        parts.extend(row)
+    parts.append(data.get("table_note", ""))
     for paragraph in data["paragraphs"]:
         parts.extend([paragraph, data["paragraph_note"]])
     actual = normalized(" ".join(parts))
@@ -107,6 +112,7 @@ def render():
     page = template("page.html")
     favicon, mark = tree_icons()
     article = template("article.html")
+    notes_template = template("notes.html")
     files = sorted((ROOT / "content").glob("*.json"), key=lambda f: int(f.stem))
     if not files:
         raise ValueError("Нет статей для сборки")
@@ -130,21 +136,32 @@ def render():
         points = []
         rows = []
         for index, (label, *cells) in enumerate(data["rows"], 1):
-            letter, description = label.split(" ", 1)
-            points.append(f'        <p id="point-{index}"><strong>{letter}</strong> '
-                          f'{escape(description, quote=False)}</p>')
             rows.append("            <tr>")
-            rows.append(f'              <th scope="row" aria-describedby="point-{index}">{letter}</th>')
+            if label is None:
+                rows.append(f'              <th scope="row">{number}</th>')
+            else:
+                letter, description = label.split(" ", 1)
+                points.append(f'        <p id="point-{index}"><strong>{letter}</strong> '
+                              f'{escape(description, quote=False)}</p>')
+                rows.append(f'              <th scope="row" aria-describedby="point-{index}">{letter}</th>')
             rows.extend(f"              <td>{escape(cell)}</td>" for cell in cells)
             rows.append("            </tr>")
         paragraphs = [f"          <p>{escape(p, quote=False)}</p>" for p in data["paragraphs"]]
         note = escape(data["paragraph_note"])
+        notes = ""
+        if paragraphs:
+            notes = "\n" + notes_template.substitute(
+                paragraphs="\n".join(paragraphs),
+                note=f"          <small>Все абзацы пояснений {note}</small>" if note else "")
+        table_note = escape(data.get("table_note", ""))
         content = article.substitute(
             number=number, title=title, section=section, pages=pages, edition=edition,
             checked=date.fromisoformat(data["checked"]).strftime("%d.%m.%Y"),
             neighbors="".join(neighbors), points="\n".join(points), rows="\n".join(rows),
-            paragraphs="\n".join(paragraphs),
-            note=f"          <small>Все абзацы пояснений {note}</small>" if note else "")
+            row_heading="Пункт" if points else "Статья",
+            table_note=f'\n        <small>{table_note}</small>' if table_note else "",
+            notes_link='\n        <a href="#notes">К пояснениям</a>' if notes else "",
+            notes=notes)
         output[SITE / f"articles/{number}.html"] = page.substitute(
             title=f"Статья {number} — Расписание болезней", prefix="../",
             favicon=favicon, mark=mark, content=content.rstrip())

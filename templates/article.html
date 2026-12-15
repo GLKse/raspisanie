@@ -1,6 +1,5 @@
       <nav class="article-nav" aria-label="Навигация по статьям">
-        <a href="../index.html#contents">К оглавлению</a>$neighbors
-        <a href="#notes">К пояснениям</a>
+        <a href="../index.html#contents">К оглавлению</a>$neighbors$notes_link
       </nav>
 
       <article>
@@ -13,7 +12,7 @@ $points
           <caption>Категория годности к военной службе</caption>
           <thead>
             <tr>
-              <th scope="col">Пункт</th>
+              <th scope="col">$row_heading</th>
               <th scope="col">Графа I</th>
               <th scope="col">Графа II</th>
               <th scope="col">Графа III</th>
@@ -22,17 +21,11 @@ $points
           <tbody>
 $rows
           </tbody>
-        </table>
+        </table>$table_note
 
         <p class="source">
           <a href="https://www.consultant.ru/document/cons_doc_LAW_149096/">Постановление Правительства РФ от 04.07.2013 № 565</a>,
           приложение № 1 к Положению о военно-врачебной экспертизе, раздел II,
           статья $number. Редакция от $edition. Сверено $checked по PDF КонсультантПлюс, с. $pages.
         </p>
-
-        <section aria-labelledby="notes">
-          <h2 id="notes">Официальные пояснения</h2>
-$paragraphs
-$note
-        </section>
-      </article>
+$notes      </article>
