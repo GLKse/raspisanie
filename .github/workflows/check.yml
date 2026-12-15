@@ -14,3 +14,17 @@ jobs:
           persist-credentials: false
       - name: Сверка с выгрузкой PDF и проверка готовых страниц
         run: python3 tools/site.py
+      - name: Установка браузера для проверки макета
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Браузерная проверка без JavaScript
+        env:
+          SMOKE_SCREENSHOTS: screenshots
+        run: python3 tools/smoke.py
+      - name: Снимки статьи 2 на телефоне и десктопе
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: article-layout
+          path: screenshots/

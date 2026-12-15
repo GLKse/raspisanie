@@ -167,6 +167,28 @@ def render_paragraphs(data):
     return "\n".join(output)
 
 
+def section_id(section):
+    """Stable anchor derived from the official section number."""
+    return f"section-{section.split('.', 1)[0]}"
+
+
+def render_navigation(groups, number, current_section):
+    """Use the same verified article index for both responsive menus."""
+    output = []
+    for section, entries in groups.items():
+        opened = ' open class="current-section"' if section == current_section else ''
+        output.append(f'          <details{opened}>')
+        output.append(f'            <summary>{escape(section)}</summary>')
+        output.append('            <ul>')
+        for other, title in entries:
+            current = ' aria-current="page"' if other == number else ''
+            output.append(f'              <li><a href="{other}.html"{current}>'
+                          f'<span class="nav-number">{other}.</span> '
+                          f'<span>{escape(title, quote=False)}</span></a></li>')
+        output.extend(['            </ul>', '          </details>'])
+    return "\n".join(output)
+
+
 def render():
     edition, references = read_source()
     page = template("page.html")
@@ -178,38 +200,38 @@ def render():
         raise ValueError("Нет статей для сборки")
     output = {}
     groups = {}
+    articles = []
     checked = []
-    for i, path in enumerate(files):
+    # Verify and index the entire published set before rendering any menus.
+    for path in files:
         number = int(path.stem)
         data = json.loads(path.read_text(encoding="utf-8"))
         verify(number, data, edition, references[number])
         checked.append(date.fromisoformat(data["checked"]))
+        articles.append((number, data))
+        groups.setdefault(data["section"], []).append((number, data["title"].rstrip(":")))
+
+    for number, data in articles:
         title = escape(data["title"], quote=False)
         section = escape(data["section"])
-        groups.setdefault(section, []).append(
-            f'          <li><a href="articles/{number}.html">'
-            f'<strong>Статья {number}</strong> <span>{title.rstrip(":")}</span></a></li>')
-        neighbors = []
-        for j, rel in [(i - 1, "prev"), (i + 1, "next")]:
-            if 0 <= j < len(files):
-                other = files[j].stem
-                neighbors.append(f'\n        <a rel="{rel}" href="{other}.html">Статья {other}</a>')
-
-        points = []
+        navigation = render_navigation(groups, number, data["section"])
         rows = []
         for index, (label, *cells) in enumerate(data["rows"], 1):
-            rows.append("            <tr>")
+            rows.append('            <tr role="row">')
             if label is None:
-                rows.append(f'              <th scope="row">{number}</th>')
+                rows.append(f'              <th scope="row" role="rowheader" class="whole-article">{number}</th>')
             else:
                 letter, description = label.split(" ", 1)
-                points.append(f'        <p id="point-{index}"><strong>{letter}</strong> '
-                              f'{escape(description, quote=False)}</p>')
-                rows.append(f'              <th scope="row" aria-describedby="point-{index}">{letter}</th>')
+                rows.append(f'              <th scope="row" role="rowheader" id="point-{index}">'
+                            f'<span class="point-letter">{escape(letter)}</span> '
+                            f'{escape(description, quote=False)}</th>')
             if cells:
-                rows.extend(f"              <td>{escape(cell)}</td>" for cell in cells)
+                for graph, cell in zip(("I", "II", "III"), cells):
+                    rows.append(f'              <td role="cell" class="category">'
+                                f'<span class="mobile-graph" aria-hidden="true">Графа {graph}</span>'
+                                f'<span class="category-value">{escape(cell)}</span></td>')
             else:
-                rows.append('              <td colspan="3">Утратил силу</td>')
+                rows.append('              <td role="cell" colspan="3" class="revoked-cell">Утратил силу</td>')
             rows.append("            </tr>")
         section_notes = ""
         if data.get("section_notes"):
@@ -225,18 +247,23 @@ def render():
         table_note = escape(data.get("table_note", ""))
         content = article.substitute(
             number=number, title=title, section=section,
-            neighbors="".join(neighbors), points="\n".join(points), rows="\n".join(rows),
-            row_heading="Пункт" if points else "Статья",
+            section_id=section_id(data["section"]), navigation=navigation,
+            rows="\n".join(rows),
+            row_heading="Наименование болезней" if data["rows"][0][0] else "Статья",
             table_note=f'\n        <small>{table_note}</small>' if table_note else "",
-            notes_link='\n        <a href="#notes">К пояснениям</a>' if notes else "",
+            notes_link='\n            <nav class="article-jumps" aria-label="В этой статье"><a href="#notes">К пояснениям</a></nav>' if notes else "",
             notes=notes, section_notes=section_notes)
         output[SITE / f"articles/{number}.html"] = page.substitute(
-            title=f"Статья {number} — Расписание болезней", prefix="../",
+            title=f"Статья {number}. {title.rstrip(':')} — Расписание болезней", prefix="../",
             favicon=favicon, mark=mark, content=content.rstrip())
 
     contents = []
-    for section, links in groups.items():
-        contents.extend([f"        <h3>{section}</h3>", "        <ul>", *links, "        </ul>"])
+    for section, entries in groups.items():
+        contents.extend([f'        <h3 id="{section_id(section)}">{escape(section)}</h3>', "        <ul>"])
+        for number, title in entries:
+            contents.append(f'          <li><a href="articles/{number}.html">'
+                            f'<strong>Статья {number}</strong> <span>{escape(title, quote=False)}</span></a></li>')
+        contents.append("        </ul>")
     index = template("index.html").substitute(
         edition=edition, checked=max(checked).strftime("%d.%m.%Y"), contents="\n".join(contents))
     output[SITE / "index.html"] = page.substitute(

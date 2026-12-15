@@ -1,25 +1,42 @@
-      <nav class="article-nav" aria-label="Навигация по статьям">
-        <a href="../index.html#contents">К оглавлению</a>$neighbors$notes_link
-      </nav>
+      <header class="document-header">
+        <a class="document-name" href="../index.html">Расписание болезней</a>
+        <a href="../index.html#contents">К оглавлению</a>
+      </header>
 
-      <article>
-        <p class="section-name">$section</p>
-        <h1>Статья $number</h1>
-        <p class="article-title">$title</p>$section_notes
-$points
+      <div class="article-layout">
+        <aside class="desktop-nav">
+          <nav class="document-nav" aria-label="Разделы и статьи">
+            <h2>Разделы и статьи</h2>
+$navigation
+          </nav>
+        </aside>
 
-        <table>
+        <div class="article-content">
+          <p class="section-name"><a href="../index.html#$section_id">$section</a></p>
+          <details class="mobile-nav">
+            <summary>Разделы и статьи</summary>
+            <nav class="document-nav" aria-label="Разделы и статьи">
+$navigation
+            </nav>
+          </details>
+
+          <article>
+            <h1>Статья $number. <span class="article-title">$title</span></h1>$notes_link$section_notes
+
+        <table id="categories" class="category-table" role="table">
           <caption>Категория годности к военной службе</caption>
-          <thead>
-            <tr>
-              <th scope="col">$row_heading</th>
-              <th scope="col">Графа I</th>
-              <th scope="col">Графа II</th>
-              <th scope="col">Графа III</th>
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">$row_heading</th>
+              <th scope="col" role="columnheader">Графа I</th>
+              <th scope="col" role="columnheader">Графа II</th>
+              <th scope="col" role="columnheader">Графа III</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
 $rows
           </tbody>
         </table>$table_note
-$notes      </article>
+$notes          </article>
+        </div>
+      </div>
