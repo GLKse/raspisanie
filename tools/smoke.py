@@ -31,10 +31,18 @@ def check_pages(page, base, files):
         rows = page.locator("tbody tr").all()
         assert len(rows) == len(data["rows"])
         for row, (point, *cells) in zip(rows, data["rows"]):
-            assert row.locator("th,td").all_text_contents() == [point.split()[0] if point else path.stem, *cells]
+            assert row.locator("th").text_content() == (point.split()[0] if point else path.stem)
+            if cells:
+                assert row.locator("td").all_text_contents() == cells
+            else:
+                assert row.locator("td").all_text_contents() == ["Утратил силу"]
+                assert row.locator("td").get_attribute("colspan") == "3"
         assert page.locator("article section p").all_text_contents() == data["paragraphs"]
         assert page.locator("table + small").all_text_contents() == (
             [data["table_note"]] if "table_note" in data else [])
+        note = data["paragraph_note"]
+        assert page.locator("article section small").all_text_contents() == (
+            [f"Все абзацы пояснений {note}"] if note else [])
         notes = int(bool(data["paragraphs"]))
         assert page.locator('#notes').count() == notes
         assert page.locator('a[href="#notes"]').count() == notes
