@@ -1,0 +1,16 @@
+name: Проверка Расписания болезней
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Сверка с выгрузкой PDF и проверка готовых страниц
+        run: python3 tools/site.py
