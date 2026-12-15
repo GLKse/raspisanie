@@ -1,0 +1,168 @@
+"""Build or verify the static pages using the checked-in PDF extract."""
+
+import argparse
+import json
+import re
+from datetime import date, datetime
+from html import escape
+from pathlib import Path
+from string import Template
+
+ROOT = Path(__file__).resolve().parents[1]
+SITE = ROOT / "site"
+
+
+def normalized(text):
+    # The PDF wraps compounds such as «военно-медицинских» after the hyphen.
+    return " ".join(re.sub(r"(\w)-\n(?=[а-яё])", r"\1-", text).split())
+
+
+def read_source():
+    raw = (ROOT / "sources/565.txt").read_text(encoding="utf-8")
+    edition = raw.splitlines()[0].removeprefix("Редакция ")
+    lines = []
+    pages = {}
+    for line in raw.splitlines():
+        marker = re.fullmatch(r"\[PDF (\d+)\]", line)
+        if marker:
+            page = marker[1]
+        elif not line.startswith(("Редакция ", "SHA-256 ")):
+            pages[len(lines)] = page
+            lines.append(line)
+
+    # Article 38 continues the preceding table without another column heading.
+    starts = [i for i, line in enumerate(lines)
+              if re.match(r"^\d+\. [А-Я]|^38 Болезни среднего уха|^Статья( расписания)?$", line)]
+    articles = {}
+    for start, end in zip(starts, starts[1:] + [len(lines)]):
+        block = "\n".join(lines[start:end])
+        if re.match(r"^\d+\.", block):
+            section = normalized(block)
+            continue
+        if block.startswith("Статья"):
+            header, sep, block = block.partition("I графа II графа III графа\n")
+            if not sep:
+                raise ValueError(f"Проверьте заголовок таблицы на с. {pages[start]}")
+            start += header.count("\n") + 1
+        number = int(block.split()[0])
+        if number != len(articles) + 1:
+            raise ValueError(f"Нарушена последовательность статей на с. {pages[start]}")
+        span = "–".join(dict.fromkeys([pages[start], pages[end - 1]]))
+        articles[number] = (section, span, block)
+    if len(articles) != 88:
+        raise ValueError("Проверьте границы статей и полноту раздела II")
+    return edition, articles
+
+
+def verify(number, data, edition, reference):
+    section, pages, text = reference
+    text = normalized(text)
+    if data["edition"] != edition or not data["section"] or not section.startswith(data["section"]):
+        raise ValueError(f"Статья {number}. Проверьте редакцию и раздел")
+    checked = date.fromisoformat(data["checked"])
+    if not datetime.strptime(edition, "%d.%m.%Y").date() <= checked <= date.today():
+        raise ValueError(f"Статья {number}. Проверьте дату сверки")
+    if not data["rows"]:
+        raise ValueError(f"Статья {number}. Нет строк таблицы")
+    parts = [str(number), data["title"]]
+    for i, row in enumerate(data["rows"]):
+        if len(row) != 4 or not all(cell.strip() for cell in row):
+            raise ValueError(f"Статья {number}. Нужны пункт и три заполненные графы")
+        if not row[0].startswith(chr(ord("а") + i) + ") "):
+            raise ValueError(f"Статья {number}. Проверьте порядок пунктов")
+        for cell in row[1:]:
+            if not re.fullmatch(r"-|[АБВГД](?:-[1-4])?(?:\s*\([АБВГД]\s*-\s*ИНД\))?", cell):
+                raise ValueError(f"Статья {number}. Проверьте обозначение {cell!r}")
+        parts.extend(row)
+    for paragraph in data["paragraphs"]:
+        parts.extend([paragraph, data["paragraph_note"]])
+    actual = normalized(" ".join(parts))
+    if actual != text:
+        pos = next((i for i, (a, b) in enumerate(zip(text, actual)) if a != b),
+                   min(len(text), len(actual)))
+        raise ValueError(f"Статья {number}, с. {pages}. Расхождение в позиции {pos}.\n"
+                         f"PDF: {text[pos:pos+70]}\nJSON: {actual[pos:pos+70]}")
+    return pages
+
+
+def template(name):
+    return Template((ROOT / "templates" / name).read_text(encoding="utf-8"))
+
+
+def render():
+    edition, references = read_source()
+    article = template("article.html")
+    files = sorted((ROOT / "content").glob("*.json"), key=lambda f: int(f.stem))
+    if not files:
+        raise ValueError("Нет статей для сборки")
+    output = {}
+    groups = {}
+    for i, path in enumerate(files):
+        number = int(path.stem)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        pages = verify(number, data, edition, references[number])
+        title = escape(data["title"], quote=False)
+        section = escape(data["section"])
+        groups.setdefault(section, []).append(
+            f'          <li><a href="articles/{number}.html">Статья {number}. {title.rstrip(":")}</a></li>')
+        neighbors = []
+        for j, rel in [(i - 1, "prev"), (i + 1, "next")]:
+            if 0 <= j < len(files):
+                other = files[j].stem
+                neighbors.append(f'\n        <a rel="{rel}" href="{other}.html">Статья {other}</a>')
+
+        points = []
+        rows = []
+        for index, (label, *cells) in enumerate(data["rows"], 1):
+            letter, description = label.split(" ", 1)
+            points.append(f'        <p id="point-{index}"><strong>{letter}</strong> '
+                          f'{escape(description, quote=False)}</p>')
+            rows.append("            <tr>")
+            rows.append(f'              <th scope="row" aria-describedby="point-{index}">{letter}</th>')
+            rows.extend(f"              <td>{escape(cell)}</td>" for cell in cells)
+            rows.append("            </tr>")
+        paragraphs = [f"          <p>{escape(p, quote=False)}</p>" for p in data["paragraphs"]]
+        note = escape(data["paragraph_note"])
+        output[SITE / f"articles/{number}.html"] = article.substitute(
+            number=number, title=title, section=section, pages=pages, edition=edition,
+            checked=date.fromisoformat(data["checked"]).strftime("%d.%m.%Y"),
+            neighbors="".join(neighbors), points="\n".join(points), rows="\n".join(rows),
+            paragraphs="\n".join(paragraphs),
+            note=f"          <small>Все абзацы пояснений {note}</small>" if note else "")
+
+    contents = []
+    for section, links in groups.items():
+        contents.extend([f"        <h3>{section}</h3>", "        <ul>", *links, "        </ul>"])
+    output[SITE / "index.html"] = template("index.html").substitute(contents="\n".join(contents))
+    return output
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--write", action="store_true", help="Записать проверенные страницы")
+    parser.add_argument("--show", type=int, help="Показать текст статьи из выгрузки PDF")
+    args = parser.parse_args()
+    if args.show is not None:
+        edition, references = read_source()
+        if args.show not in references:
+            parser.error("В этой редакции доступны статьи 1–88")
+        section, pages, text = references[args.show]
+        print(f"Редакция {edition}, с. {pages}\n{section}\n{text}")
+        return
+    output = render()
+    extra = set((SITE / "articles").glob("*.html")) - output.keys()
+    if extra:
+        raise ValueError(f"Страницы без данных: {extra}")
+    if not (SITE / "styles.css").is_file():
+        raise ValueError("Отсутствует site/styles.css")
+    for path, html in output.items():
+        if args.write:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(html, encoding="utf-8")
+        elif not path.exists() or path.read_text(encoding="utf-8") != html:
+            raise ValueError(f"Обновите {path.name} командой python3 tools/site.py --write")
+    print(f"Проверены оглавление и статьи ({len(output) - 1})")
+
+
+if __name__ == "__main__":
+    main()
