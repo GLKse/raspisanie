@@ -1,6 +1,9 @@
 name: Проверка Расписания болезней
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -28,3 +31,32 @@ jobs:
         with:
           name: article-layout
           path: screenshots/
+
+  deploy:
+    name: Публикация GitHub Pages
+    needs: check
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Настройка GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Подготовка статического сайта
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/
+      - name: Публикация сайта
+        id: deployment
+        uses: actions/deploy-pages@v4
