@@ -1,6 +1,7 @@
 """Check the rendered articles in the cloud workspace's headless Chromium."""
 
 import json
+import os
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -17,13 +18,16 @@ def check_pages(page, base, files):
     source = page.locator(".source").inner_text()
     assert "№ 565" in source and "sources/565.txt" in source
     assert page.locator('a[href="#source"]').count() == 1
-    for i, path in enumerate(files):
-        data = json.loads(path.read_text(encoding="utf-8"))
+    published = [(path.stem, json.loads(path.read_text(encoding="utf-8"))) for path in files]
+    expected_sections = list(dict.fromkeys(data["section"] for _, data in published))
+    assert page.locator(".contents h3").all_text_contents() == expected_sections
+    for i, (number, data) in enumerate(published):
+        path = files[i]
         assert page.locator("html").evaluate("el => el.scrollWidth <= el.clientWidth")
         page.locator(f'nav a[href="articles/{path.stem}.html"]').click()
         assert page.locator("html").evaluate("el => el.scrollWidth <= el.clientWidth")
-        assert page.locator("h1").inner_text() == f"Статья {path.stem}"
-        assert page.locator("article > p").nth(1).inner_text() == data["title"]
+        assert page.locator("h1").inner_text() == f"Статья {path.stem}. {data['title']}"
+        assert page.locator(".article-title").text_content() == data["title"]
         assert data["edition"] in source
         assert page.locator(".source, script").count() == 0
         assert page.locator(".section-name").inner_text() == data["section"]
@@ -40,16 +44,28 @@ def check_pages(page, base, files):
             assert page.locator("p:has-text('определяется по формуле:') + .formula").count() == 1
         labels = [row[0] for row in data["rows"] if row[0] is not None]
         assert page.locator("thead th").all_text_contents() == [
-            "Пункт" if labels else "Статья", "Графа I", "Графа II", "Графа III"
+            "Наименование болезней" if labels else "Статья", "Графа I", "Графа II", "Графа III"
         ]
-        points = page.locator("p[id^=point]").all_text_contents()
+        points = page.locator("th[id^=point]").all_text_contents()
         assert points == labels
         rows = page.locator("tbody tr").all()
         assert len(rows) == len(data["rows"])
         for row, (point, *cells) in zip(rows, data["rows"]):
-            assert row.locator("th").text_content() == (point.split()[0] if point else path.stem)
+            assert row.locator("th").text_content() == (point or path.stem)
             if cells:
-                assert row.locator("td").all_text_contents() == cells
+                assert row.locator(".category-value").all_text_contents() == cells
+                assert row.locator(".mobile-graph").all_text_contents() == ["Графа I", "Графа II", "Графа III"]
+                categories = row.locator(".category")
+                for category in categories.all():
+                    assert category.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+                if page.viewport_size["width"] <= 800:
+                    condition = row.locator("th").bounding_box()
+                    boxes = [cell.bounding_box() for cell in categories.all()]
+                    assert all(box["y"] >= condition["y"] + condition["height"] - 1 for box in boxes)
+                    assert max(box["y"] for box in boxes) - min(box["y"] for box in boxes) <= 1
+                    assert row.locator(".mobile-graph").first.is_visible()
+                else:
+                    assert not row.locator(".mobile-graph").first.is_visible()
             else:
                 assert row.locator("td").all_text_contents() == ["Утратил силу"]
                 assert row.locator("td").get_attribute("colspan") == "3"
@@ -70,14 +86,51 @@ def check_pages(page, base, files):
             assert page.url.endswith("#notes")
             page.locator(".back-to-top").click()
             assert page.url.endswith("#top")
-        for j, rel in [(i - 1, "prev"), (i + 1, "next")]:
-            link = page.locator(f'nav a[rel="{rel}"]')
-            if 0 <= j < len(files):
-                assert link.get_attribute("href") == f"{files[j].stem}.html"
-            else:
-                assert link.count() == 0
-        page.get_by_role("link", name="К оглавлению").click()
-        assert page.url == base + "index.html#contents"
+        assert page.locator('a[rel="prev"], a[rel="next"]').count() == 0
+        assert page.get_by_role("table").count() == 1
+        assert page.get_by_role("rowheader").count() == len(data["rows"])
+        assert page.get_by_role("columnheader").count() == 4
+        mobile = page.locator(".mobile-nav")
+        desktop = page.locator(".desktop-nav")
+        if page.viewport_size["width"] <= 1088:
+            assert mobile.is_visible() and not desktop.is_visible()
+            assert mobile.get_attribute("open") is None
+            mobile.locator(":scope > summary").click()
+            nav = mobile.locator(".document-nav")
+        else:
+            assert desktop.is_visible() and not mobile.is_visible()
+            assert desktop.evaluate("el => getComputedStyle(el).position") == "sticky"
+            nav = desktop.locator(".document-nav")
+        assert nav.is_visible()
+        assert nav.locator("summary").all_text_contents() == expected_sections
+        current = nav.locator('a[aria-current="page"]')
+        assert current.count() == 1 and current.is_visible()
+        assert current.get_attribute("href") == f"{path.stem}.html"
+        assert current.locator("span").last.text_content() == data["title"].rstrip(":")
+        current_section = nav.locator("details[open]")
+        assert current_section.count() == 1
+        assert current_section.locator("summary").text_content() == data["section"]
+        expected_links = [f"{number}.html" for number, d in published if d["section"] == data["section"]]
+        assert current_section.locator("a").evaluate_all("els => els.map(a => a.getAttribute('href'))") == expected_links
+        # Expand another group and use one of its real links, even without JS.
+        other_index = next((j for j, section in enumerate(expected_sections) if section != data["section"]), None)
+        if other_index is not None:
+            other = nav.locator("details").nth(other_index)
+            other.locator("summary").click()
+            assert other.locator("a").first.is_visible()
+            if i == 0:
+                other_href = other.locator("a").first.get_attribute("href")
+                other.locator("a").first.click()
+                assert page.url == base + "articles/" + other_href
+                page.goto(base + f"articles/{path.stem}.html")
+        section_href = page.locator(".section-name a").get_attribute("href")
+        assert section_href == f'../index.html#section-{data["section"].split(".", 1)[0]}'
+        page.locator(".section-name a").click()
+        assert page.url == base + section_href.removeprefix("../")
+        assert page.locator("h3#" + section_href.split("#")[1]).count() == 1
+        # Return the page to the full contents for the next iteration.
+        page.goto(base + "index.html#contents")
+
 
 
 def main():
@@ -86,7 +139,7 @@ def main():
     handler = partial(SimpleHTTPRequestHandler, directory=str(ROOT / "site"))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
         Thread(target=server.serve_forever, daemon=True).start()
-        browser = pw.chromium.launch(executable_path=which("chromium"))
+        browser = pw.chromium.launch(executable_path=None if os.getenv("CI") else which("chromium"))
         try:
             page = browser.new_page(java_script_enabled=False)
             base = f"http://127.0.0.1:{server.server_port}/"
@@ -104,6 +157,12 @@ def main():
             for width in (320, 375, 768, 1280):
                 page.set_viewport_size({"width": width, "height": 950})
                 check_pages(page, base, files)
+                screenshots = os.getenv("SMOKE_SCREENSHOTS")
+                if screenshots and width in (375, 1280):
+                    folder = Path(screenshots)
+                    folder.mkdir(parents=True, exist_ok=True)
+                    page.goto(base + "articles/2.html")
+                    page.screenshot(path=folder / f"article-2-{width}.png")
                 assert not external, external
                 print(f"{width} px. Проверено статей: {len(files)}")
         finally:
