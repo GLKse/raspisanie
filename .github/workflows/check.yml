@@ -10,6 +10,9 @@ permissions:
 
 jobs:
   check:
+    # A deploy-only retry must reuse the archive from the successful check.
+    outputs:
+      pages_artifact: ${{ steps.archive.outputs.name }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,6 +20,16 @@ jobs:
           persist-credentials: false
       - name: Сверка с выгрузкой PDF и проверка готовых страниц
         run: python3 tools/site.py
+      - name: Имя архива GitHub Pages
+        id: archive
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        run: echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: Подготовка статического сайта
+        if: steps.archive.outputs.name != ''
+        uses: actions/upload-pages-artifact@v3
+        with:
+          name: ${{ steps.archive.outputs.name }}
+          path: site/
       - name: Установка браузера для проверки макета
         run: |
           python3 -m pip install playwright
@@ -53,10 +66,8 @@ jobs:
           persist-credentials: false
       - name: Настройка GitHub Pages
         uses: actions/configure-pages@v5
-      - name: Подготовка статического сайта
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: site/
       - name: Публикация сайта
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ needs.check.outputs.pages_artifact }}
