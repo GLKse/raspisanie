@@ -177,6 +177,21 @@ def section_id(section):
 NAV_TITLES = {1: "Кишечные инфекции"}
 
 
+def article_range(entries):
+    """Describe the published set without implying missing articles exist."""
+    runs = []
+    for number, _ in entries:
+        if runs and number == runs[-1][-1] + 1:
+            runs[-1].append(number)
+        else:
+            runs.append([number])
+    if len(entries) == 1:
+        return f"Статья {entries[0][0]}"
+    return "Статьи " + ", ".join(
+        str(run[0]) if len(run) == 1 else f"{run[0]}–{run[-1]}"
+        for run in runs)
+
+
 def render_navigation(groups, number, current_section):
     """Use the same verified article index for both responsive menus."""
     output = []
@@ -266,7 +281,10 @@ def render():
     for section, entries in groups.items():
         contents.extend([
             f'        <details class="contents-section" id="{section_id(section)}">',
-            f'          <summary>{escape(section)}</summary>', "          <ul>"])
+            f'          <summary><span class="contents-label">',
+            f'            <span class="contents-title">{escape(section)}</span>',
+            f'            <span class="contents-range">{article_range(entries)}</span>',
+            '          </span></summary>', "          <ul>"])
         for number, title in entries:
             contents.append(f'            <li><a href="articles/{number}.html">'
                             f'<strong>Статья {number}</strong> <span>{escape(title, quote=False)}</span></a></li>')
