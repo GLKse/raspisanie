@@ -20,7 +20,24 @@ def check_pages(page, base, files):
     assert page.locator('a[href="#source"]').count() == 1
     published = [(path.stem, json.loads(path.read_text(encoding="utf-8"))) for path in files]
     expected_sections = list(dict.fromkeys(data["section"] for _, data in published))
-    assert page.locator(".contents-section > summary").all_text_contents() == expected_sections
+    assert page.locator(".contents-title").all_text_contents() == expected_sections
+    for section in expected_sections:
+        nums = [int(n) for n, d in published if d["section"] == section]
+        group = page.locator(f'.contents-section#section-{section.split(".", 1)[0]}')
+        expected = []
+        for n in nums:
+            if expected and expected[-1][-1] + 1 == n:
+                expected[-1].append(n)
+            else:
+                expected.append([n])
+        range_text = f"Статья {nums[0]}" if len(nums) == 1 else "Статьи " + ", ".join(
+            str(r[0]) if len(r) == 1 else f"{r[0]}–{r[-1]}" for r in expected)
+        assert group.locator(".contents-range").text_content() == range_text
+        assert group.locator(".contents-range").is_visible()
+        assert group.locator(".contents-title").evaluate(
+            "el => parseFloat(getComputedStyle(el).fontSize) >= 19")
+        assert group.locator("summary").evaluate("el => el.getBoundingClientRect().height >= 44")
+    assert page.locator("html").evaluate("el => el.scrollWidth <= el.clientWidth")
     assert page.locator(".contents-section[open]").count() == 0
     assert not page.locator(".contents-section a").first.is_visible()
     assert page.locator('a[href="articles/1.html"] span').text_content() == "Кишечные инфекции"
@@ -182,6 +199,8 @@ def main():
                 if screenshots and width in (375, 1280):
                     folder = Path(screenshots)
                     folder.mkdir(parents=True, exist_ok=True)
+                    page.goto(base)
+                    page.screenshot(path=folder / f"contents-{width}.png")
                     page.goto(base + "articles/2.html")
                     page.screenshot(path=folder / f"article-2-{width}.png")
                 assert not external, external
