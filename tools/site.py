@@ -15,7 +15,7 @@ SITE = ROOT / "site"
 
 def normalized(text):
     # Superscript 2 in square metres can split punctuation onto the next line.
-    text = re.sub(r"\bм2\n(?=[,)])", "м2", text)
+    text = re.sub(r"\bм2\n(?=[,;)])", "м2", text)
     # The PDF wraps compounds such as «военно-медицинских» after the hyphen.
     return " ".join(re.sub(r"(\w)-\n(?=[а-яё])", r"\1-", text).split())
 
