@@ -57,10 +57,15 @@ def read_source():
 
 def verify(number, data, edition, reference):
     section, pages, text = reference
-    if number == 29:
-        # PDF pp. 76–77: the three cells precede the continuation of row «а».
-        tail = "нарушением зрительных или двигательных функций на обоих\nглазах"
-        text = text.replace(f"\nД Д Д\n{tail}\n", f"\n{tail}\nД Д Д\n", 1)
+    # On PDF pp. 76–77 and 81–82 the cells precede the rest of row «а».
+    split_rows = {
+        29: ("Д Д Д", "нарушением зрительных или двигательных функций на обоих\nглазах"),
+        38: ("В В Б (В - ИНД)", "полости, кариесом кости и (или) сочетающийся с хроническими\n"
+                                "заболеваниями околоносовых пазух"),
+    }
+    if number in split_rows:
+        cells, tail = split_rows[number]
+        text = text.replace(f"\n{cells}\n{tail}\n", f"\n{tail}\n{cells}\n", 1)
     text = normalized(text)
     full_section = " ".join([data["section"], *data.get("section_notes", [])])
     if data["edition"] != edition or not data["section"] or section != full_section:
