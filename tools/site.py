@@ -59,11 +59,13 @@ def read_source():
 
 def verify(number, data, edition, reference):
     section, pages, text = reference
-    # On PDF pp. 76–77 and 81–82 the cells precede the rest of row «а».
+    # At these page breaks the cells precede part or all of the row label.
     split_rows = {
         29: ("Д Д Д", "нарушением зрительных или двигательных функций на обоих\nглазах"),
         38: ("В В Б (В - ИНД)", "полости, кариесом кости и (или) сочетающийся с хроническими\n"
                                 "заболеваниями околоносовых пазух"),
+        56: ("В В Б (В - ИНД)", "б) с умеренным нарушением дыхательной, обонятельной,\n"
+                                "жевательной, глотательной и речевой функций"),
     }
     if number in split_rows:
         cells, tail = split_rows[number]
@@ -93,7 +95,7 @@ def verify(number, data, edition, reference):
         else:
             raise ValueError(f"Статья {number}. Проверьте порядок пунктов")
         for cell in row[1:]:
-            if not re.fullmatch(r"-|[АБВГД](?:-[1-4])?(?:\s*\([АБВГД]\s*-\s*ИНД\))?", cell):
+            if not re.fullmatch(r"-|Б - 4|[АБВГД](?:-[1-4])?(?:\s*\([АБВГД]\s*-\s*ИНД\))?", cell):
                 raise ValueError(f"Статья {number}. Проверьте обозначение {cell!r}")
     parts.append(data.get("table_note", ""))
     for paragraph in data["paragraphs"]:
