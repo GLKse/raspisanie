@@ -66,11 +66,17 @@ def verify(number, data, edition, reference):
                                 "заболеваниями околоносовых пазух"),
         56: ("В В Б (В - ИНД)", "б) с умеренным нарушением дыхательной, обонятельной,\n"
                                 "жевательной, глотательной и речевой функций"),
+        80: ("В В Б\n(В - ИНД)", "пластическим материалом, с дефектом менее 40 кв.\n"
+                               "см, замещенным пластическим материалом"),
     }
     if number in split_rows:
         cells, tail = split_rows[number]
         text = text.replace(f"\n{cells}\n{tail}\n", f"\n{tail}\n{cells}\n", 1)
     text = normalized(text)
+    # PDF p. 114 shows ± before 1 cm in point б, missing in the text layer.
+    if number == 76 and edition == "16.11.2026":
+        text = text.replace("на уровне 1 см от плоскости гименального кольца",
+                            "на уровне ± 1 см от плоскости гименального кольца", 1)
     full_section = " ".join([data["section"], *data.get("section_notes", [])])
     if data["edition"] != edition or not data["section"] or section != full_section:
         raise ValueError(f"Статья {number}. Проверьте редакцию и раздел")
