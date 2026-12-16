@@ -20,11 +20,28 @@ def check_pages(page, base, files):
     assert page.locator('a[href="#source"]').count() == 1
     published = [(path.stem, json.loads(path.read_text(encoding="utf-8"))) for path in files]
     expected_sections = list(dict.fromkeys(data["section"] for _, data in published))
-    assert page.locator(".contents h3").all_text_contents() == expected_sections
+    assert page.locator(".contents-section > summary").all_text_contents() == expected_sections
+    assert page.locator(".contents-section[open]").count() == 0
+    assert not page.locator(".contents-section a").first.is_visible()
+    assert page.locator('a[href="articles/1.html"] span').text_content() == "Кишечные инфекции"
+    page.locator('a[href="guide.html"]').click()
+    assert page.url == base + "guide.html"
+    assert page.locator("h1").inner_text() == "Как пользоваться Расписанием болезней"
+    assert page.locator("script").count() == 0
+    assert page.locator("html").evaluate("el => el.scrollWidth <= el.clientWidth")
+    page.locator('.document-header a[href="index.html#contents"]').click()
+    assert page.url == base + "index.html#contents"
+    assert page.locator(".contents-section[open]").count() == 0
     for i, (number, data) in enumerate(published):
         path = files[i]
         assert page.locator("html").evaluate("el => el.scrollWidth <= el.clientWidth")
-        page.locator(f'nav a[href="articles/{path.stem}.html"]').click()
+        group = page.locator(f'.contents-section#section-{data["section"].split(".", 1)[0]}')
+        group.locator("summary").click()
+        assert group.get_attribute("open") is not None
+        group.locator("summary").click()
+        assert group.get_attribute("open") is None
+        group.locator("summary").click()
+        group.locator(f'a[href="articles/{path.stem}.html"]').click()
         assert page.locator("html").evaluate("el => el.scrollWidth <= el.clientWidth")
         assert page.locator("h1").inner_text() == f"Статья {path.stem}. {data['title']}"
         assert page.locator(".article-title").text_content() == data["title"]
@@ -106,7 +123,10 @@ def check_pages(page, base, files):
         current = nav.locator('a[aria-current="page"]')
         assert current.count() == 1 and current.is_visible()
         assert current.get_attribute("href") == f"{path.stem}.html"
-        assert current.locator("span").last.text_content() == data["title"].rstrip(":")
+        assert current.locator("span").last.text_content() == (
+            "Кишечные инфекции" if number == "1" else data["title"].rstrip(":"))
+        assert nav.locator('a[href="1.html"] span').last.text_content() == "Кишечные инфекции"
+        assert page.locator('.document-header a[href="../guide.html"]').count() == 1
         current_section = nav.locator("details[open]")
         assert current_section.count() == 1
         assert current_section.locator("summary").text_content() == data["section"]
@@ -127,9 +147,10 @@ def check_pages(page, base, files):
         assert section_href == f'../index.html#section-{data["section"].split(".", 1)[0]}'
         page.locator(".section-name a").click()
         assert page.url == base + section_href.removeprefix("../")
-        assert page.locator("h3#" + section_href.split("#")[1]).count() == 1
+        assert page.locator(".contents-section#" + section_href.split("#")[1]).count() == 1
         # Return the page to the full contents for the next iteration.
         page.goto(base + "index.html#contents")
+        assert page.locator(".contents-section[open]").count() == 0
 
 
 

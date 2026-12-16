@@ -172,6 +172,11 @@ def section_id(section):
     return f"section-{section.split('.', 1)[0]}"
 
 
+# Editorial labels for navigation only; official titles remain in the JSON,
+# heading and browser title of each article.
+NAV_TITLES = {1: "Кишечные инфекции"}
+
+
 def render_navigation(groups, number, current_section):
     """Use the same verified article index for both responsive menus."""
     output = []
@@ -209,7 +214,7 @@ def render():
         verify(number, data, edition, references[number])
         checked.append(date.fromisoformat(data["checked"]))
         articles.append((number, data))
-        groups.setdefault(data["section"], []).append((number, data["title"].rstrip(":")))
+        groups.setdefault(data["section"], []).append((number, NAV_TITLES.get(number, data["title"].rstrip(":"))))
 
     for number, data in articles:
         title = escape(data["title"], quote=False)
@@ -259,15 +264,20 @@ def render():
 
     contents = []
     for section, entries in groups.items():
-        contents.extend([f'        <h3 id="{section_id(section)}">{escape(section)}</h3>', "        <ul>"])
+        contents.extend([
+            f'        <details class="contents-section" id="{section_id(section)}">',
+            f'          <summary>{escape(section)}</summary>', "          <ul>"])
         for number, title in entries:
-            contents.append(f'          <li><a href="articles/{number}.html">'
+            contents.append(f'            <li><a href="articles/{number}.html">'
                             f'<strong>Статья {number}</strong> <span>{escape(title, quote=False)}</span></a></li>')
-        contents.append("        </ul>")
+        contents.extend(["          </ul>", "        </details>"])
     index = template("index.html").substitute(
         edition=edition, checked=max(checked).strftime("%d.%m.%Y"), contents="\n".join(contents))
     output[SITE / "index.html"] = page.substitute(
         title="Расписание болезней", prefix="", favicon=favicon, mark=mark, content=index.rstrip())
+    output[SITE / "guide.html"] = page.substitute(
+        title="Как пользоваться Расписанием болезней", prefix="",
+        favicon=favicon, mark=mark, content=template("guide.html").template.rstrip())
     return output
 
 
@@ -295,7 +305,7 @@ def main():
             path.write_text(html, encoding="utf-8")
         elif not path.exists() or path.read_text(encoding="utf-8") != html:
             raise ValueError(f"Обновите {path.name} командой python3 tools/site.py --write")
-    print(f"Проверены оглавление и статьи ({len(output) - 1})")
+    print(f"Проверены оглавление, инструкция и статьи ({len(output) - 2})")
 
 
 if __name__ == "__main__":
