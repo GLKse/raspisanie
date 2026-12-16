@@ -14,6 +14,8 @@ SITE = ROOT / "site"
 
 
 def normalized(text):
+    # Superscript 2 in square metres can split punctuation onto the next line.
+    text = re.sub(r"\bм2\n(?=[,)])", "м2", text)
     # The PDF wraps compounds such as «военно-медицинских» after the hyphen.
     return " ".join(re.sub(r"(\w)-\n(?=[а-яё])", r"\1-", text).split())
 
@@ -144,6 +146,7 @@ def render_paragraphs(data):
 
     for paragraph in data["paragraphs"]:
         text = escape(paragraph, quote=False)
+        text = re.sub(r"\bм2\b", "м<sup>2</sup>", text)
         if paragraph.startswith(("(в ред.", "(абзац ", "(статья ")):
             revision = f'<p class="revision">{text}</p>'
             if items:
