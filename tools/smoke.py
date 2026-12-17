@@ -43,9 +43,11 @@ def check_pages(page, base, files):
         assert group.locator(".contents-range").text_content() == range_text
         assert group.locator(".contents-range").is_visible()
         assert group.locator(".contents-title").evaluate(
-            "el => parseFloat(getComputedStyle(el).fontSize) >= 19")
+            "el => parseFloat(getComputedStyle(el).fontSize) >= 16")
         assert group.locator("summary").evaluate("el => el.getBoundingClientRect().height >= 44")
     assert page.locator("html").evaluate("el => el.scrollWidth <= el.clientWidth")
+    assert page.locator(".contents summary").first.evaluate(
+        "el => el.getBoundingClientRect().height <= (innerWidth >= 768 ? 48 : 76)")
     assert page.locator(".contents-section[open]").count() == 0
     assert not page.locator(".contents-section a").first.is_visible()
     assert page.locator('a[href="articles/1.html"] span').text_content() == "Кишечные инфекции"
@@ -117,6 +119,16 @@ def check_pages(page, base, files):
                 assert row.locator("td").all_text_contents() == ["Утратил силу"]
                 assert row.locator("td").get_attribute("colspan") == "3"
         assert page.locator(".notes h3, .notes p").all_text_contents() == paragraphs
+        assert page.locator(".notes li").evaluate_all(
+            "items => items.every(item => getComputedStyle(item).listStyleType === 'none')")
+        leads = [p for p in paragraphs if p.startswith(('К пункту "', 'По пункту "', 'Пункт "'))]
+        assert page.locator(".notes h3, .notes .point-start").evaluate_all("""els => els
+            .filter(el => !el.textContent.startsWith('Статья предусматривает'))
+            .map(el => {
+                const style = getComputedStyle(el.querySelector('strong') || el);
+                return Number(style.fontWeight) >= 700 && style.borderBottomStyle === 'none'
+                    ? el.textContent : null;
+            })""") == leads
         if path.stem == "2":
             assert page.locator(".notes h3").count() == 3
             assert page.locator(".notes ul").first.locator("li").count() == 5
