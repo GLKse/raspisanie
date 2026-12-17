@@ -1,6 +1,7 @@
 """Build or verify the static pages using the checked-in PDF extract."""
 
 import argparse
+import hashlib
 import json
 import re
 from datetime import date, datetime
@@ -183,8 +184,14 @@ def render_paragraphs(data):
             output.append(f"          <h3>{text}</h3>")
         else:
             # When the reference is part of a sentence, keep it in the paragraph.
-            text = re.sub(r'^К пункту "[а-я]"', r'<strong>\g<0></strong>', text)
-            output.append(f"          <p>{text}</p>")
+            lead = re.match(
+                r'^(?:(?:К|По) пункту|Пункт) "[а-я]"(?: (?:также )?(?:относятся|относится|предусматривает|применяется))?(?= |$)',
+                text)
+            if lead:
+                text = f"<strong>{lead[0]}</strong>{text[lead.end():]}"
+                output.append(f'          <p class="point-start">{text}</p>')
+            else:
+                output.append(f"          <p>{text}</p>")
         if formula and paragraph == formula["after"]:
             fields = {key: escape(str(value)) for key, value in formula.items()}
             output.append(template("formula.html").substitute(fields).rstrip())
@@ -236,6 +243,7 @@ def render_navigation(groups, number, current_section):
 
 def render():
     edition, references = read_source()
+    css_version = hashlib.sha256((SITE / "styles.css").read_bytes()).hexdigest()[:12]
     page = template("page.html")
     favicon, mark = tree_icons()
     article = template("article.html")
@@ -300,6 +308,7 @@ def render():
             notes_link='\n            <nav class="article-jumps" aria-label="В этой статье"><a href="#notes">К пояснениям</a></nav>' if notes else "",
             notes=notes, section_notes=section_notes)
         output[SITE / f"articles/{number}.html"] = page.substitute(
+            css_version=css_version,
             title=f"Статья {number}. {title} — Расписание болезней", prefix="../",
             favicon=favicon, mark=mark, content=content.rstrip())
 
@@ -318,8 +327,10 @@ def render():
     index = template("index.html").substitute(
         edition=edition, checked=max(checked).strftime("%d.%m.%Y"), contents="\n".join(contents))
     output[SITE / "index.html"] = page.substitute(
+        css_version=css_version,
         title="Расписание болезней", prefix="", favicon=favicon, mark=mark, content=index.rstrip())
     output[SITE / "guide.html"] = page.substitute(
+        css_version=css_version,
         title="Как пользоваться Расписанием болезней", prefix="",
         favicon=favicon, mark=mark, content=template("guide.html").template.rstrip())
     return output
