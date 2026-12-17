@@ -60,7 +60,7 @@ h2 {
 
 /* Оглавление */
 main:has(> .intro) {
-  padding-top: clamp(0.5rem, 1vw, 1rem);
+  padding-top: clamp(0.625rem, 1.5vw, 1.25rem);
 }
 
 .intro h1 {
@@ -72,7 +72,7 @@ main:has(> .intro) {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding-bottom: 0.75rem;
+  padding-bottom: 1rem;
   border-bottom: 1px solid var(--rule);
 }
 
@@ -93,12 +93,12 @@ main:has(> .intro) {
 
 .book {
   flex: none;
-  width: 12%;
+  width: 13.5%;
   color: var(--accent);
 }
 
 .contents h2 {
-  margin: 0.625rem 0 0.5rem;
+  margin: 0.8125rem 0 0.625rem;
   font-size: 1.375rem;
 }
 
@@ -601,6 +601,10 @@ footer {
   font-weight: 600;
   font-size: 0.95rem;
   text-decoration: none;
+}
+
+.back-to-top img {
+  transform: rotate(-90deg);
 }
 
 @media (max-width: 48rem) {
