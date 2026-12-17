@@ -119,6 +119,8 @@ def check_pages(page, base, files):
                 assert row.locator("td").all_text_contents() == ["Утратил силу"]
                 assert row.locator("td").get_attribute("colspan") == "3"
         assert page.locator(".notes h3, .notes p").all_text_contents() == paragraphs
+        assert page.locator(".notes li").evaluate_all(
+            "items => items.every(item => getComputedStyle(item).listStyleType === 'none')")
         leads = [p for p in paragraphs if p.startswith(('К пункту "', 'По пункту "', 'Пункт "'))]
         assert page.locator(".notes h3, .notes .point-start").evaluate_all("""els => els
             .filter(el => !el.textContent.startsWith('Статья предусматривает'))
