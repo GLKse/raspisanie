@@ -68,8 +68,9 @@ def check_pages(page, base, files):
         group.locator("summary").click()
         group.locator(f'a[href="articles/{path.stem}.html"]').click()
         assert page.locator("html").evaluate("el => el.scrollWidth <= el.clientWidth")
-        assert page.locator("h1").inner_text() == f"Статья {path.stem}. {data['title']}"
-        assert page.locator(".article-title").text_content() == data["title"]
+        title = data["title"].removesuffix(":")
+        assert page.locator("h1").inner_text() == f"Статья {path.stem}. {title}"
+        assert page.locator(".article-title").text_content() == title
         assert data["edition"] in source
         assert page.locator(".source, script").count() == 0
         assert page.locator(".section-name").inner_text() == data["section"]

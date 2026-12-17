@@ -139,7 +139,7 @@ def tree_icons():
 
 
 def reading_copy(data):
-    """Omit only amendment history, after verifying the complete source data."""
+    """Prepare display text after verifying the complete source data."""
     def visible(text):
         if text.startswith(("(в ред. Постановлен", "(абзац введен Постановлением")):
             return False
@@ -148,6 +148,7 @@ def reading_copy(data):
         return not re.match(r"Абзацы? .*утратили? силу\. - Постановление", text, re.I)
 
     result = data.copy()
+    result["title"] = data["title"].removesuffix(":")
     for key in ("section_notes", "paragraphs"):
         result[key] = [p for p in data.get(key, []) if visible(p)]
     for key in ("table_note", "paragraph_note"):
@@ -252,8 +253,9 @@ def render():
         data = json.loads(path.read_text(encoding="utf-8"))
         verify(number, data, edition, references[number])
         checked.append(date.fromisoformat(data["checked"]))
-        articles.append((number, reading_copy(data)))
-        groups.setdefault(data["section"], []).append((number, NAV_TITLES.get(number, data["title"].rstrip(":"))))
+        data = reading_copy(data)
+        articles.append((number, data))
+        groups.setdefault(data["section"], []).append((number, NAV_TITLES.get(number, data["title"])))
 
     for number, data in articles:
         title = escape(data["title"], quote=False)
@@ -298,7 +300,7 @@ def render():
             notes_link='\n            <nav class="article-jumps" aria-label="В этой статье"><a href="#notes">К пояснениям</a></nav>' if notes else "",
             notes=notes, section_notes=section_notes)
         output[SITE / f"articles/{number}.html"] = page.substitute(
-            title=f"Статья {number}. {title.rstrip(':')} — Расписание болезней", prefix="../",
+            title=f"Статья {number}. {title} — Расписание болезней", prefix="../",
             favicon=favicon, mark=mark, content=content.rstrip())
 
     contents = []
