@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -13,9 +14,16 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def expected_text(paragraphs):
+    # Only standalone history notices may disappear from the official text.
+    history = re.compile(r"(?:\(.*Постановлен.*\)|Абзац.*утратил.*силу\. - Постановление .*)", re.I)
+    return [p for p in paragraphs if not history.fullmatch(p)]
+
+
 def check_pages(page, base, files):
     page.goto(base)
     source = page.locator(".source").inner_text()
+    assert "утративших силу абзацах" in source
     assert "№ 565" in source and "sources/565.txt" in source
     assert page.locator('a[href="#source"]').count() == 1
     published = [(path.stem, json.loads(path.read_text(encoding="utf-8"))) for path in files]
@@ -65,9 +73,11 @@ def check_pages(page, base, files):
         assert data["edition"] in source
         assert page.locator(".source, script").count() == 0
         assert page.locator(".section-name").inner_text() == data["section"]
+        section_notes = expected_text(data.get("section_notes", []))
+        paragraphs = expected_text(data["paragraphs"])
         intro = page.locator(".section-notes")
-        assert intro.locator("p").all_text_contents() == data.get("section_notes", [])
-        if data.get("section_notes"):
+        assert intro.locator("p").all_text_contents() == section_notes
+        if section_notes:
             intro.locator("summary").click()
             assert intro.locator("p").first.is_visible()
         if path.stem == "13":
@@ -76,7 +86,8 @@ def check_pages(page, base, files):
                 "масса тела (кг)", "квадрат величины роста (м)"]
             assert formula.locator("span").first.text_content() == "ИМТ ="
             assert page.locator("p:has-text('определяется по формуле:') + .formula").count() == 1
-        labels = [row[0] for row in data["rows"] if row[0] is not None]
+        labels = [row[0] if len(row) > 1 else row[0].split()[0]
+                  for row in data["rows"] if row[0] is not None]
         assert page.locator("thead th").all_text_contents() == [
             "Наименование болезней" if labels else "Статья", "Графа I", "Графа II", "Графа III"
         ]
@@ -84,8 +95,9 @@ def check_pages(page, base, files):
         assert points == labels
         rows = page.locator("tbody tr").all()
         assert len(rows) == len(data["rows"])
-        for row, (point, *cells) in zip(rows, data["rows"]):
-            assert row.locator("th").text_content() == (point or path.stem)
+        for row, (_, *cells) in zip(rows, data["rows"]):
+            if not labels:
+                assert row.locator("th").text_content() == path.stem
             if cells:
                 assert row.locator(".category-value").all_text_contents() == cells
                 assert row.locator(".mobile-graph").all_text_contents() == ["Графа I", "Графа II", "Графа III"]
@@ -103,16 +115,12 @@ def check_pages(page, base, files):
             else:
                 assert row.locator("td").all_text_contents() == ["Утратил силу"]
                 assert row.locator("td").get_attribute("colspan") == "3"
-        assert page.locator(".notes h3, .notes p").all_text_contents() == data["paragraphs"]
+        assert page.locator(".notes h3, .notes p").all_text_contents() == paragraphs
         if path.stem == "2":
             assert page.locator(".notes h3").count() == 3
             assert page.locator(".notes ul").first.locator("li").count() == 5
-        assert page.locator("table + small").all_text_contents() == (
-            [data["table_note"]] if "table_note" in data else [])
-        note = data["paragraph_note"]
-        assert page.locator("article section small").all_text_contents() == (
-            [f"Все абзацы пояснений {note}"] if note else [])
-        notes = int(bool(data["paragraphs"]))
+        assert page.locator("table + small, article section small").count() == 0
+        notes = int(bool(paragraphs))
         assert page.locator('#notes').count() == notes
         assert page.locator('a[href="#notes"]').count() == notes
         if notes:

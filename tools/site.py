@@ -138,8 +138,25 @@ def tree_icons():
     return favicon, mark
 
 
+def reading_copy(data):
+    """Omit only amendment history, after verifying the complete source data."""
+    def visible(text):
+        if text.startswith(("(в ред. Постановлен", "(абзац введен Постановлением")):
+            return False
+        if re.match(r"\(статья \d+ в ред\. Постановлен", text):
+            return False
+        return not re.match(r"Абзацы? .*утратили? силу\. - Постановление", text, re.I)
+
+    result = data.copy()
+    for key in ("section_notes", "paragraphs"):
+        result[key] = [p for p in data.get(key, []) if visible(p)]
+    for key in ("table_note", "paragraph_note"):
+        if not visible(data.get(key, "")):
+            result[key] = ""
+    return result
+
+
 def render_paragraphs(data):
-    """Keep each source paragraph intact, including notes between list items."""
     output = []
     items = []
     list_intro = False
@@ -155,24 +172,11 @@ def render_paragraphs(data):
     for paragraph in data["paragraphs"]:
         text = escape(paragraph, quote=False)
         text = re.sub(r"\bм2\b", "м<sup>2</sup>", text)
-        if paragraph.startswith(("(в ред.", "(абзац ", "(статья ")):
-            revision = f'<p class="revision">{text}</p>'
-            if items:
-                items[-1] += revision
-            else:
-                output.append("          " + revision)
-            continue
-
-        revoked = re.match(r"Абзацы? .*утратили? силу", paragraph, re.I)
-        if list_intro and paragraph[:1].islower() and not revoked:
+        if list_intro and paragraph[:1].islower():
             items.append(f"<p>{text}</p>")
             continue
 
         flush_list()
-        if revoked:
-            output.append(f'          <p class="revoked">{text}</p>')
-            continue
-
         list_intro = paragraph.endswith(":")
         if list_intro and paragraph.startswith(("К пункту ", "Статья предусматривает")):
             output.append(f"          <h3>{text}</h3>")
@@ -248,7 +252,7 @@ def render():
         data = json.loads(path.read_text(encoding="utf-8"))
         verify(number, data, edition, references[number])
         checked.append(date.fromisoformat(data["checked"]))
-        articles.append((number, data))
+        articles.append((number, reading_copy(data)))
         groups.setdefault(data["section"], []).append((number, NAV_TITLES.get(number, data["title"].rstrip(":"))))
 
     for number, data in articles:
@@ -262,9 +266,9 @@ def render():
                 rows.append(f'              <th scope="row" role="rowheader" class="whole-article">{number}</th>')
             else:
                 letter, description = label.split(" ", 1)
+                suffix = " " + escape(description, quote=False) if cells else ""
                 rows.append(f'              <th scope="row" role="rowheader" id="point-{index}">'
-                            f'<span class="point-letter">{escape(letter)}</span> '
-                            f'{escape(description, quote=False)}</th>')
+                            f'<span class="point-letter">{escape(letter)}</span>{suffix}</th>')
             if cells:
                 for graph, cell in zip(("I", "II", "III"), cells):
                     rows.append(f'              <td role="cell" class="category">'
