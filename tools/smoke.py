@@ -23,6 +23,11 @@ def expected_text(paragraphs):
 def check_pages(page, base, files):
     page.goto(base)
     source = page.locator(".source").inner_text()
+    edition = (ROOT / "sources/565.txt").read_text(encoding="utf-8").splitlines()[0].removeprefix("Редакция ")
+    edition_text = f"Редакция от {edition}."
+    assert edition_text in source
+    assert page.locator(".intro h1 + .edition").text_content().replace("\xa0", " ") == (
+        f"Постановление Правительства РФ от 04.07.2013 № 565. {edition_text}")
     assert "утративших силу абзацах" in source
     assert "№ 565" in source and "sources/565.txt" in source
     assert page.locator('a[href="#source"]').count() == 1
@@ -56,6 +61,17 @@ def check_pages(page, base, files):
     assert page.locator("h1").inner_text() == "Как пользоваться Расписанием болезней"
     assert page.locator("script").count() == 0
     assert page.locator("html").evaluate("el => el.scrollWidth <= el.clientWidth")
+    guide = page.locator(".guide")
+    assert guide.locator("h2").count() == 7
+    assert guide.locator("tbody th").all_text_contents() == list("АБВГД")
+    assert guide.locator('a[href^="https://"]').count() == 6
+    assert guide.locator(".disclaimer").text_content() == (
+        "Материал носит информационный характер и не заменяет индивидуальную юридическую или медицинскую консультацию.")
+    link = guide.locator('.disclaimer + a[href="index.html#contents"]:last-child')
+    assert link.inner_text() == "Перейти к Расписанию болезней"
+    link.click()
+    assert page.url == base + "index.html#contents"
+    page.go_back()
     page.locator('.document-header a[href="index.html#contents"]').click()
     assert page.url == base + "index.html#contents"
     assert page.locator(".contents-section[open]").count() == 0

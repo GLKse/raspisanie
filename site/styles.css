@@ -76,6 +76,16 @@ main:has(> .intro) {
   border-bottom: 1px solid var(--rule);
 }
 
+.intro .edition {
+  margin: 0.375rem 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.intro .edition span {
+  display: inline-block;
+}
+
 .intro .header-links {
   margin: 0.25rem 0 0;
   font-size: 0.95rem;
@@ -222,6 +232,68 @@ main:has(> .intro) {
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem 1rem;
+}
+
+/* Инструкция */
+.guide {
+  max-width: 46rem;
+  margin-inline: auto;
+}
+
+.guide ul {
+  padding-left: 1.25em;
+}
+
+.guide li::marker {
+  color: var(--accent);
+}
+
+.guide table {
+  width: 100%;
+  margin-top: 1rem;
+  border-collapse: collapse;
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.guide th, .guide td {
+  padding: 0.625rem;
+  border: 1px solid var(--rule);
+}
+
+.guide thead th {
+  white-space: nowrap;
+  background: var(--accent);
+  color: var(--paper);
+  text-align: left;
+}
+
+.guide tbody th {
+  background: var(--tint);
+  color: var(--accent);
+}
+
+.guide .disclaimer {
+  border-left: 3px solid var(--accent);
+  background: var(--tint);
+  padding: 1rem;
+  margin-block: 2rem 1.25rem;
+  font-size: 0.9375rem;
+}
+
+.guide-contents {
+  display: inline-block;
+  background: var(--accent);
+  color: var(--paper);
+  border-radius: 0.375rem;
+  padding: 0.75rem 1rem;
+  text-align: center;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.guide-contents:hover {
+  text-decoration: underline;
 }
 
 .guide h2 {
@@ -620,6 +692,14 @@ footer {
 }
 
 @media (max-width: 36rem) {
+  .guide table {
+    font-size: 0.9375rem;
+  }
+
+  .guide th, .guide td {
+    padding: 0.5rem 0.375rem;
+  }
+
   .book {
     display: none;
   }
