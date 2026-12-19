@@ -55,7 +55,9 @@ def check_pages(page, base, files):
         "el => el.getBoundingClientRect().height <= (innerWidth >= 768 ? 48 : 76)")
     assert page.locator(".contents-section[open]").count() == 0
     assert not page.locator(".contents-section a").first.is_visible()
-    assert page.locator('a[href="articles/1.html"] span').text_content() == "Кишечные инфекции"
+    short_title = any(n == "1" and d["rows"] for n, d in published)
+    if short_title:
+        assert page.locator('a[href="articles/1.html"] span').text_content() == "Кишечные инфекции"
     page.locator('a[href="guide.html"]').click()
     assert page.url == base + "guide.html"
     assert page.locator("h1").inner_text() == "Как пользоваться Расписанием болезней"
@@ -99,6 +101,10 @@ def check_pages(page, base, files):
         if section_notes:
             intro.locator("summary").click()
             assert intro.locator("p").first.is_visible()
+        if not data["rows"]:
+            assert "утратил" in title.lower() and page.get_by_role("table").count() == 0
+            page.goto(base + "index.html#contents")
+            continue
         if path.stem == "13":
             formula = page.locator(".formula")
             assert formula.locator(".fraction span").all_text_contents() == [
@@ -145,7 +151,7 @@ def check_pages(page, base, files):
                 return Number(style.fontWeight) >= 700 && style.borderBottomStyle === 'none'
                     ? el.textContent : null;
             })""") == leads
-        if path.stem == "2":
+        if path.stem == "2" and edition == "16.11.2026":
             assert page.locator(".notes h3").count() == 3
             assert page.locator(".notes ul").first.locator("li").count() == 5
         assert page.locator("table + small, article section small").count() == 0
@@ -179,7 +185,8 @@ def check_pages(page, base, files):
         assert current.get_attribute("href") == f"{path.stem}.html"
         assert current.locator("span").last.text_content() == (
             "Кишечные инфекции" if number == "1" else data["title"].rstrip(":"))
-        assert nav.locator('a[href="1.html"] span').last.text_content() == "Кишечные инфекции"
+        if short_title:
+            assert nav.locator('a[href="1.html"] span').last.text_content() == "Кишечные инфекции"
         assert page.locator('.document-header a[href="../guide.html"]').count() == 1
         current_section = nav.locator("details[open]")
         assert current_section.count() == 1
@@ -238,8 +245,9 @@ def main():
                     folder.mkdir(parents=True, exist_ok=True)
                     page.goto(base)
                     page.screenshot(path=folder / f"contents-{width}.png")
-                    page.goto(base + "articles/2.html")
-                    page.screenshot(path=folder / f"article-2-{width}.png")
+                    if (ROOT / "content/2.json").is_file():
+                        page.goto(base + "articles/2.html")
+                        page.screenshot(path=folder / f"article-2-{width}.png")
                 assert not external, external
                 print(f"{width} px. Проверено статей: {len(files)}")
         finally:
