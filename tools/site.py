@@ -10,72 +10,24 @@ from pathlib import Path
 from string import Template
 from urllib.parse import quote
 
+from schedule import normalized, split_source, table_text
+
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
 
 
-def normalized(text):
-    # Superscript 2 in square metres can split punctuation onto the next line.
-    text = re.sub(r"\bм2\n(?=[,;)])", "м2", text)
-    # The PDF wraps compounds such as «военно-медицинских» after the hyphen.
-    return " ".join(re.sub(r"(\w)-\n(?=[а-яё])", r"\1-", text).split())
-
-
 def read_source():
-    raw = (ROOT / "sources/565.txt").read_text(encoding="utf-8")
-    edition = raw.splitlines()[0].removeprefix("Редакция ")
-    lines = []
-    pages = {}
-    for line in raw.splitlines():
-        marker = re.fullmatch(r"\[PDF (\d+)\]", line)
-        if marker:
-            page = marker[1]
-        elif not line.startswith(("Редакция ", "SHA-256 ")):
-            pages[len(lines)] = page
-            lines.append(line)
-
-    # Article 38 continues the preceding table without another column heading.
-    starts = [i for i, line in enumerate(lines)
-              if re.match(r"^\d+\. [А-Я]|^38 Болезни среднего уха|^Статья( расписания)?$", line)]
-    articles = {}
-    for start, end in zip(starts, starts[1:] + [len(lines)]):
-        block = "\n".join(lines[start:end])
-        if re.match(r"^\d+\.", block):
-            section = normalized(block)
-            continue
-        if block.startswith("Статья"):
-            header, sep, block = block.partition("I графа II графа III графа\n")
-            if not sep:
-                raise ValueError(f"Проверьте заголовок таблицы на с. {pages[start]}")
-            start += header.count("\n") + 1
-        number = int(block.split()[0])
-        if number != len(articles) + 1:
-            raise ValueError(f"Нарушена последовательность статей на с. {pages[start]}")
-        span = "–".join(dict.fromkeys([pages[start], pages[end - 1]]))
-        articles[number] = (section, span, block)
-    if len(articles) != 88:
+    edition, articles = split_source((ROOT / "sources/565.txt").read_text(encoding="utf-8"))
+    if edition == "16.11.2026" and list(articles) != list(range(1, 89)):
         raise ValueError("Проверьте границы статей и полноту раздела II")
     return edition, articles
 
 
 def verify(number, data, edition, reference):
     section, pages, text = reference
-    # At these page breaks the cells precede part or all of the row label.
-    split_rows = {
-        29: ("Д Д Д", "нарушением зрительных или двигательных функций на обоих\nглазах"),
-        38: ("В В Б (В - ИНД)", "полости, кариесом кости и (или) сочетающийся с хроническими\n"
-                                "заболеваниями околоносовых пазух"),
-        56: ("В В Б (В - ИНД)", "б) с умеренным нарушением дыхательной, обонятельной,\n"
-                                "жевательной, глотательной и речевой функций"),
-        80: ("В В Б\n(В - ИНД)", "пластическим материалом, с дефектом менее 40 кв.\n"
-                               "см, замещенным пластическим материалом"),
-    }
-    if number in split_rows:
-        cells, tail = split_rows[number]
-        text = text.replace(f"\n{cells}\n{tail}\n", f"\n{tail}\n{cells}\n", 1)
-    text = normalized(text)
+    text = table_text(number, text)
     # PDF p. 114 shows ± before 1 cm in point б, missing in the text layer.
-    if number == 76 and edition == "16.11.2026":
+    if number == 76 and (edition == "16.11.2026" or data.get("pdf_plus_minus") is True):
         text = text.replace("на уровне 1 см от плоскости гименального кольца",
                             "на уровне ± 1 см от плоскости гименального кольца", 1)
     full_section = " ".join([data["section"], *data.get("section_notes", [])])
@@ -84,12 +36,23 @@ def verify(number, data, edition, reference):
     checked = date.fromisoformat(data["checked"])
     if not datetime.strptime(edition, "%d.%m.%Y").date() <= checked <= date.today():
         raise ValueError(f"Статья {number}. Проверьте дату сверки")
+    if not data["rows"] and re.fullmatch(r"(?i)\d+\.? утратила? силу[. ].*", text):
+        if normalized(data["title"]) != text.split(" ", 1)[1] or data["paragraphs"]:
+            raise ValueError(f"Статья {number}. Проверьте отметку об утрате силы")
+        return pages
     if not data["rows"]:
         raise ValueError(f"Статья {number}. Нет строк таблицы")
     parts = [str(number), data["title"]]
+    last = ""
     for i, row in enumerate(data["rows"]):
-        prefix = chr(ord("а") + i) + ") "
-        if len(row) == 1 and row[0] and row[0].startswith(prefix + "утратил силу. - "):
+        if row and row[0]:
+            match = re.match(r"([а-я])\) ", row[0])
+            if not match or match[1] <= last or (
+                    edition == "16.11.2026" and match[1] != chr(ord("а") + i)):
+                raise ValueError(f"Статья {number}. Проверьте порядок пунктов")
+            last = match[1]
+        prefix = last + ") "
+        if len(row) == 1 and row[0] and row[0].lower().startswith(prefix + "утратил силу."):
             parts.append(row[0])
             continue
         if len(row) != 4 or not all(cell.strip() for cell in row[1:]):
@@ -247,6 +210,7 @@ def render():
     page = template("page.html")
     favicon, mark = tree_icons()
     article = template("article.html")
+    table = template("table.html")
     notes_template = template("notes.html")
     files = sorted((ROOT / "content").glob("*.json"), key=lambda f: int(f.stem))
     if not files:
@@ -256,6 +220,8 @@ def render():
     articles = []
     checked = []
     # Verify and index the entire published set before rendering any menus.
+    if {int(path.stem) for path in files} != set(references):
+        raise ValueError("Набор статей JSON не совпадает с источником")
     for path in files:
         number = int(path.stem)
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -263,7 +229,8 @@ def render():
         checked.append(date.fromisoformat(data["checked"]))
         data = reading_copy(data)
         articles.append((number, data))
-        groups.setdefault(data["section"], []).append((number, NAV_TITLES.get(number, data["title"])))
+        name = NAV_TITLES.get(number, data["title"]) if data["rows"] else data["title"]
+        groups.setdefault(data["section"], []).append((number, name))
 
     for number, data in articles:
         title = escape(data["title"], quote=False)
@@ -302,9 +269,11 @@ def render():
         content = article.substitute(
             number=number, title=title, section=section,
             section_id=section_id(data["section"]), navigation=navigation,
-            rows="\n".join(rows),
-            row_heading="Наименование болезней" if data["rows"][0][0] else "Статья",
-            table_note=f'\n        <small>{table_note}</small>' if table_note else "",
+            table=table.substitute(
+                rows="\n".join(rows),
+                row_heading="Наименование болезней" if data["rows"][0][0] else "Статья",
+                table_note=f'\n        <small>{table_note}</small>' if table_note else "",
+            ) if rows else "",
             notes_link='\n            <nav class="article-jumps" aria-label="В этой статье"><a href="#notes">К пояснениям</a></nav>' if notes else "",
             notes=notes, section_notes=section_notes)
         output[SITE / f"articles/{number}.html"] = page.substitute(
@@ -344,7 +313,7 @@ def main():
     if args.show is not None:
         edition, references = read_source()
         if args.show not in references:
-            parser.error("В этой редакции доступны статьи 1–88")
+            parser.error("Нет такой статьи в этой редакции")
         section, pages, text = references[args.show]
         print(f"Редакция {edition}, с. {pages}\n{section}\n{text}")
         return
