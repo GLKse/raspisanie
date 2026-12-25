@@ -8,6 +8,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from shutil import which
 from threading import Thread
+from urllib.parse import quote
 
 from playwright.sync_api import sync_playwright
 
@@ -280,6 +281,13 @@ def check_sidebar_scroll(page, base):
 def main():
     files = sorted((ROOT / "content").glob("*.json"), key=lambda path: int(path.stem))
     assert files, "Нет статей для проверки"
+    favicon = "data:image/svg+xml," + quote((ROOT / "templates/favicon.svg").read_text(encoding="utf-8").strip())
+    mark = "data:image/svg+xml," + quote((ROOT / "templates/tree.svg").read_text(encoding="utf-8").strip())
+    assert favicon != mark
+    for path in (ROOT / "site").rglob("*.html"):
+        html = path.read_text(encoding="utf-8")
+        assert html.count(f'<link rel="icon" type="image/svg+xml" href="{favicon}">') == 1, path
+        assert html.count(f'<img src="{mark}" width="20" height="20" alt="">') == 2, path
     handler = partial(SimpleHTTPRequestHandler, directory=str(ROOT / "site"))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
         Thread(target=server.serve_forever, daemon=True).start()

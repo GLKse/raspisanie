@@ -128,14 +128,17 @@ def template(name):
 
 
 def tree_icons():
-    # Removing this optional template disables the mark and favicon together.
-    path = ROOT / "templates/tree.svg"
-    if not path.is_file():
-        return "", ""
-    svg = path.read_text(encoding="utf-8").strip()
-    uri = "data:image/svg+xml," + quote(svg)
-    favicon = f'<link rel="icon" type="image/svg+xml" href="{uri}">'
-    mark = f'<img src="{uri}" width="20" height="20" alt="">'
+    # The tab icon is separate from the footer and back-to-top mark.
+    def svg_uri(name):
+        path = ROOT / "templates" / name
+        if not path.is_file():
+            return ""
+        return "data:image/svg+xml," + quote(path.read_text(encoding="utf-8").strip())
+
+    favicon_uri = svg_uri("favicon.svg")
+    mark_uri = svg_uri("tree.svg")
+    favicon = f'<link rel="icon" type="image/svg+xml" href="{favicon_uri}">' if favicon_uri else ""
+    mark = f'<img src="{mark_uri}" width="20" height="20" alt="">' if mark_uri else ""
     return favicon, mark
 
 
