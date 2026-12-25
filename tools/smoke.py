@@ -77,10 +77,17 @@ def check_pages(page, base, files):
     }""")
     assert "в том числе" not in graph_text
     assert all(text in graph_text for text in (
-        "Призывники", "Граждане в запасе", "при призыве на военные сборы",
-        "в учётных целях", "Военнослужащие", "мобилизационном людском резерве",
-        "военных учебных центрах (ВУЦ)", "подготовки офицеров запаса",
-        "перед выпуском", "Если офицер запаса не служил по контракту"))
+        "I графа:", "II графа:", "III графа:",
+        "допризывники", "призывники", "непризывной категории годности",
+        "при призыве на сборы", "срочную службу", "действующие военнослужащие",
+        "перед выпуском из ВУЦ", "перед выпуском из военно-учебных заведений",
+        "действующие контрактники", "бывшие контрактники",
+        "мобилизационном людском резерве", "офицеры запаса",
+        "в период мобилизации", "подготовки офицеров запаса"))
+    for label, count in (("I графа:", 4), ("II графа:", 4), ("III графа:", 6)):
+        group = guide.locator("p").filter(has=page.locator("strong", has_text=re.compile("^"+label+"$")))
+        assert group.count() == 1
+        assert group.locator("xpath=following-sibling::*[1]").locator("li").count() == count
     assert guide.locator("tbody th").all_text_contents() == list("АБВГД")
     assert guide.locator('a[href^="https://"]').count() == 6
     assert guide.locator(".disclaimer").text_content() == (
