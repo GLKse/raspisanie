@@ -34,6 +34,10 @@ def check_pages(page, base, files):
     published = [(path.stem, json.loads(path.read_text(encoding="utf-8"))) for path in files]
     expected_sections = list(dict.fromkeys(data["section"] for _, data in published))
     assert page.locator(".contents-title").all_text_contents() == expected_sections
+    assert page.locator(".contents-title").first.evaluate(
+        "el => getComputedStyle(el).fontWeight") == "600"
+    assert page.locator("body").evaluate(
+        "el => Math.abs(el.getBoundingClientRect().width - Math.min(1088, innerWidth - 40)) < 1")
     for section in expected_sections:
         nums = [int(n) for n, d in published if d["section"] == section]
         group = page.locator(f'.contents-section#section-{section.split(".", 1)[0]}')
@@ -63,6 +67,19 @@ def check_pages(page, base, files):
     assert page.locator("html").evaluate("el => el.scrollWidth <= el.clientWidth")
     guide = page.locator(".guide")
     assert guide.locator("h2").count() == 7
+    graph_text = guide.locator("h2").first.evaluate("""heading => {
+        let parts = [];
+        for (let el = heading.nextElementSibling; el && el.tagName !== 'H2'; el = el.nextElementSibling) {
+            parts.push(el.textContent);
+        }
+        return parts.join(' ');
+    }""")
+    assert "в том числе" not in graph_text
+    assert all(text in graph_text for text in (
+        "Призывники", "Граждане в запасе", "при призыве на военные сборы",
+        "в учётных целях", "Военнослужащие", "мобилизационном людском резерве",
+        "военных учебных центрах (ВУЦ)", "подготовки офицеров запаса",
+        "перед выпуском", "Если офицер запаса не служил по контракту"))
     assert guide.locator("tbody th").all_text_contents() == list("АБВГД")
     assert guide.locator('a[href^="https://"]').count() == 6
     assert guide.locator(".disclaimer").text_content() == (
@@ -129,6 +146,10 @@ def check_pages(page, base, files):
                     assert all(box["y"] >= condition["y"] + condition["height"] - 1 for box in boxes)
                     assert max(box["y"] for box in boxes) - min(box["y"] for box in boxes) <= 1
                     assert row.locator(".mobile-graph").first.is_visible()
+                    assert row.locator(".mobile-graph").first.evaluate(
+                        "el => parseFloat(getComputedStyle(el).fontSize)") >= 14
+                    assert row.locator(".category-value").first.evaluate(
+                        "el => parseFloat(getComputedStyle(el).fontSize)") >= 16
                 else:
                     assert not row.locator(".mobile-graph").first.is_visible()
             else:
@@ -208,6 +229,54 @@ def check_pages(page, base, files):
 
 
 
+def check_sidebar_scroll(page, base):
+    """The last group must be reachable without moving the article itself."""
+    for width, height in ((1280, 600), (1280, 768), (1280, 950), (1920, 1080), (2560, 1440)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.goto(base + "articles/1.html")
+        nav = page.locator(".desktop-nav")
+        assert nav.is_visible()
+        assert nav.evaluate("el => el.getBoundingClientRect().bottom <= innerHeight"), (width, height)
+        first = nav.locator("details").first
+        last = nav.locator("details").last
+        assert nav.locator("details").count() == 17
+        # Open a second section to guarantee overflow even on tall displays.
+        if first.get_attribute("open") is None:
+            first.locator("summary").click()
+        nav.locator("details").nth(1).locator("summary").click()
+        initial_y = page.evaluate("window.scrollY")
+        box = nav.bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.mouse.wheel(0, 6000)
+        page.wait_for_timeout(250)
+        assert nav.evaluate("el => el.scrollTop + el.clientHeight >= el.scrollHeight - 2"), (width, height)
+        assert page.evaluate("window.scrollY") == initial_y, (width, height)
+        page.mouse.wheel(0, 3000)
+        page.wait_for_timeout(200)
+        assert page.evaluate("window.scrollY") == initial_y, (width, height, "scroll chained")
+        assert last.locator("summary").evaluate("""el => {
+            const r = el.getBoundingClientRect();
+            const n = el.closest('.desktop-nav').getBoundingClientRect();
+            return r.top >= n.top && r.bottom <= Math.min(n.bottom, innerHeight) + 1;
+        }"""), (width, height)
+        last.locator("summary").click()
+        page.mouse.wheel(0, 6000)
+        page.wait_for_timeout(250)
+        assert last.locator("a").last.evaluate("""el => {
+            const r = el.getBoundingClientRect();
+            const n = el.closest('.desktop-nav').getBoundingClientRect();
+            return r.top >= n.top && r.bottom <= Math.min(n.bottom, innerHeight) + 1;
+        }"""), (width, height)
+        assert page.evaluate("window.scrollY") == initial_y
+        assert last.locator("a").last.get_attribute("href") == "88.html"
+        # Scrolling over the document itself must continue to work.
+        article = page.locator(".article-content").bounding_box()
+        page.mouse.move(article["x"] + 20, min(article["y"] + 20, height - 10))
+        page.mouse.wheel(0, 500)
+        page.wait_for_timeout(250)
+        assert page.evaluate("window.scrollY") > initial_y
+        print(f"Боковое меню: {width} × {height}, все разделы доступны, прокрутка независима.")
+
 def main():
     files = sorted((ROOT / "content").glob("*.json"), key=lambda path: int(path.stem))
     assert files, "Нет статей для проверки"
@@ -229,6 +298,7 @@ def main():
 
             page.route("**/*", local_only)
             page.set_default_timeout(5000)
+            check_sidebar_scroll(page, base)
             for width in (320, 375, 768, 1280):
                 page.set_viewport_size({"width": width, "height": 950})
                 check_pages(page, base, files)

@@ -59,6 +59,10 @@ h2 {
 }
 
 /* Оглавление */
+body:has(.intro) {
+  width: min(68rem, 100% - 2.5rem);
+}
+
 main:has(> .intro) {
   padding-top: clamp(0.625rem, 1.5vw, 1.25rem);
 }
@@ -161,7 +165,7 @@ main:has(> .intro) {
 .contents-title {
   font-size: 1.0625rem;
   line-height: 1.25;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .contents-range {
@@ -352,9 +356,13 @@ main:has(.article-layout) {
 .desktop-nav {
   position: sticky;
   top: 1rem;
-  max-height: calc(100vh - 2rem);
-  max-height: calc(100dvh - 2rem);
-  overflow: auto;
+  /* Reserve room for the header even before the sidebar becomes sticky.
+     Include padding and borders in the scroll box's height. */
+  box-sizing: border-box;
+  max-height: calc(100vh - 8rem);
+  max-height: calc(100dvh - 8rem);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
   background: var(--tint);
   border: 1px solid var(--rule);
@@ -840,7 +848,7 @@ footer {
     border: 0;
     border-top: 1px solid var(--rule);
     background: var(--tint);
-    font-size: 0.875rem;
+    font-size: 1rem;
     line-height: 1.4;
     overflow-wrap: anywhere;
   }
@@ -852,7 +860,7 @@ footer {
   .mobile-graph {
     display: block;
     color: var(--accent);
-    font-size: 0.75rem;
+    font-size: 0.875rem;
     font-weight: 550;
     margin-bottom: 0.2rem;
   }
